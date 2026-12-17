@@ -1,0 +1,7 @@
+project_id = "xmhjuvxbqhedgrjfenjf"
+
+[functions.invite-farm-member]
+verify_jwt = true
+
+[functions.manage-farm-member]
+verify_jwt = true

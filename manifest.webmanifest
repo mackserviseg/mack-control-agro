@@ -1,0 +1,23 @@
+{
+  "name": "MACK CONTROL AGRO",
+  "short_name": "MACK CONTROL",
+  "description": "Sistema de Trazabilidad y Control Operativo Agroindustrial",
+  "lang": "es-CO",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B0E14",
+  "theme_color": "#0B0E14",
+  "icons": [
+    {
+      "src": "img/Favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "img/Favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

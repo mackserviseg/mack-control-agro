@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.supabase/
+supabase/.temp/
+node_modules/
+Context 1.txt
+prueba.html
+_site/
