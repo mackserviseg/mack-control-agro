@@ -4,6 +4,10 @@
    ========================================================================== */
 
 const MAX_REPORT_PHOTO_BYTES = 150 * 1000;
+const authCallbackParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+const authCallbackType = authCallbackParams.get('type') ||
+  new URLSearchParams(window.location.search).get('type') || '';
+let passwordSetupPending = authCallbackType === 'invite' || authCallbackType === 'recovery';
 const supabaseConfig = window.MACK_SUPABASE_CONFIG;
 const supabaseClient = window.supabase && supabaseConfig
   ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.publishableKey)
@@ -457,6 +461,16 @@ function setLoginError(message) {
   card.classList.add('shake');
 }
 
+function togglePasswordVisibility(inputId, button) {
+  const input = document.getElementById(inputId);
+  const isVisible = input.type === 'text';
+  input.type = isVisible ? 'password' : 'text';
+  button.setAttribute('aria-label', isVisible ? 'Mostrar contraseña' : 'Ocultar contraseña');
+  button.setAttribute('title', isVisible ? 'Mostrar contraseña' : 'Ocultar contraseña');
+  button.innerHTML = `<i data-lucide="${isVisible ? 'eye' : 'eye-off'}" class="w-4 h-4"></i>`;
+  if (window.lucide) lucide.createIcons();
+}
+
 async function handleLogin(e) {
   e.preventDefault();
   if (!supabaseClient) {
@@ -553,14 +567,28 @@ async function changePassword(e) {
     showToast('Las contraseñas no coinciden.', 'alert');
     return;
   }
-  const { error } = await supabaseClient.auth.updateUser({ password });
+  const { data, error } = await supabaseClient.auth.updateUser({ password });
   if (error) {
     showToast(`No se pudo actualizar la contraseña: ${error.message}`, 'alert');
     return;
   }
   e.currentTarget.reset();
+  document.getElementById('new-password').type = 'password';
+  document.getElementById('confirm-password').type = 'password';
+  passwordSetupPending = false;
+  history.replaceState(null, document.title, window.location.pathname);
+  if (data.user) {
+    try {
+      startSession(await loadAuthenticatedWorkspace(data.user));
+    } catch (workspaceError) {
+      const message = workspaceError instanceof Error ? workspaceError.message : 'No se pudo cargar tu perfil.';
+      showToast(`Contraseña actualizada, pero no se pudo abrir la cuenta: ${message}`, 'alert');
+      closeModal('modal-password-update');
+      return;
+    }
+  }
   closeModal('modal-password-update');
-  showToast('Contraseña actualizada');
+  showToast('Contraseña creada. Ya puedes ingresar a tu cuenta.');
 }
 
 async function restoreAuthSession() {
@@ -571,6 +599,11 @@ async function restoreAuthSession() {
     return;
   }
   if (!data.session) return;
+  if (passwordSetupPending) {
+    closeModal('modal-login');
+    openModal('modal-password-update');
+    return;
+  }
   try {
     startSession(await loadAuthenticatedWorkspace(data.session.user));
   } catch (workspaceError) {
@@ -592,12 +625,6 @@ function switchTab(tab) {
     btn.classList.toggle('active', btn.dataset.tab === tab);
   });
   if (window.lucide) lucide.createIcons();
-  if (supabaseClient) {
-    supabaseClient.auth.onAuthStateChange(event => {
-      if (event === 'PASSWORD_RECOVERY') openModal('modal-password-update');
-    });
-    restoreAuthSession();
-  }
 }
 
 function openProfile() {
@@ -1355,3 +1382,12 @@ async function createFarm(e) {
 }
 
 if (window.lucide) lucide.createIcons();
+if (supabaseClient) {
+  supabaseClient.auth.onAuthStateChange(event => {
+    if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && passwordSetupPending)) {
+      closeModal('modal-login');
+      openModal('modal-password-update');
+    }
+  });
+  restoreAuthSession();
+}

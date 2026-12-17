@@ -631,13 +631,18 @@
         </div>
         <div>
           <label class="block text-xs text-slate-300 mb-1">Contraseña</label>
-          <input id="login-pass" type="password" required placeholder="••••" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-klein" />
+          <div class="relative">
+            <input id="login-pass" type="password" required autocomplete="current-password" placeholder="••••" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 pr-12 text-sm text-white focus:outline-none focus:border-klein" />
+            <button type="button" onclick="togglePasswordVisibility('login-pass', this)" class="absolute inset-y-0 right-0 px-3.5 text-slate-400 hover:text-white" aria-label="Mostrar contraseña" title="Mostrar contraseña" aria-controls="login-pass">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
         <p id="login-error" class="hidden text-xs text-red-400">Credenciales incorrectas.</p>
         <button type="submit" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm squash-btn">Entrar al Sistema</button>
       </form>
 
-      <button type="button" onclick="requestPasswordReset()" class="w-full text-center text-xs text-blue-300 hover:text-white">Olvidé mi contraseña</button>
+      <button type="button" onclick="requestPasswordReset()" class="w-full text-center text-xs text-blue-300 hover:text-white">Primera vez o olvidé mi contraseña: crear/restablecer clave</button>
     </div>
   </div>
 
@@ -676,9 +681,19 @@
     <form onsubmit="changePassword(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
       <h3 class="font-display text-xl font-bold text-white">Crear una contraseña nueva</h3>
       <label class="block text-xs text-slate-300" for="new-password">Nueva contraseña</label>
-      <input id="new-password" type="password" minlength="12" autocomplete="new-password" required class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      <div class="relative">
+        <input id="new-password" type="password" minlength="12" autocomplete="new-password" required class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 pr-12 text-sm text-white" />
+        <button type="button" onclick="togglePasswordVisibility('new-password', this)" class="absolute inset-y-0 right-0 px-3.5 text-slate-400 hover:text-white" aria-label="Mostrar contraseña" title="Mostrar contraseña" aria-controls="new-password">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+        </button>
+      </div>
       <label class="block text-xs text-slate-300" for="confirm-password">Confirmar contraseña</label>
-      <input id="confirm-password" type="password" minlength="12" autocomplete="new-password" required class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      <div class="relative">
+        <input id="confirm-password" type="password" minlength="12" autocomplete="new-password" required class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 pr-12 text-sm text-white" />
+        <button type="button" onclick="togglePasswordVisibility('confirm-password', this)" class="absolute inset-y-0 right-0 px-3.5 text-slate-400 hover:text-white" aria-label="Mostrar contraseña" title="Mostrar contraseña" aria-controls="confirm-password">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+        </button>
+      </div>
       <button type="submit" class="btn-primary w-full rounded-xl px-4 py-3 text-sm font-semibold">Guardar contraseña</button>
     </form>
   </div>
