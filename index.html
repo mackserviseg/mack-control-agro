@@ -438,6 +438,9 @@
           </button>
         </div>
         <div class="flex items-center gap-2 shrink-0">
+          <label class="sr-only" for="app-farm-context">Granja activa</label>
+          <select id="app-farm-context" onchange="changeActiveFarm(this.value)"
+            class="hidden max-w-36 sm:max-w-56 bg-obsidian border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white"></select>
           <button type="button" onclick="openProfile()" class="btn-outline rounded-xl p-2.5" aria-label="Abrir perfil">
             <i data-lucide="user-round" class="w-4 h-4"></i>
           </button>
@@ -513,28 +516,80 @@
       <section id="tab-sheds" class="hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 class="font-display text-2xl font-bold text-white">Granjas</h2>
-            <p class="text-xs text-slate-400">Seleccione una granja para administrar sus galpones y códigos QR</p>
+            <h2 class="font-display text-2xl font-bold text-white">Avícolas y granjas</h2>
+            <p class="text-xs text-slate-400">Cada cliente organiza sus granjas, galpones, usuarios y permisos</p>
           </div>
+          <button id="create-organization-button" onclick="openModal('modal-new-organization')"
+            class="hidden btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 squash-btn">
+            <i data-lucide="plus" class="w-4 h-4"></i> Crear perfil Avícola
+          </button>
         </div>
-        <div id="farms-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-        <section id="farm-detail-view" class="hidden space-y-5">
-          <div class="flex items-center justify-between gap-3">
+        <div id="organizations-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        <section id="organization-detail-view" class="hidden space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="min-w-0">
-              <button type="button" onclick="closeFarmDetail()" class="text-xs text-blue-300 hover:text-white">← Todas las granjas</button>
-              <h3 id="farm-detail-title" class="mt-2 font-display text-xl font-bold text-white truncate"></h3>
+              <button type="button" onclick="closeOrganizationProfile()" class="text-xs text-blue-300 hover:text-white">← Todas las avícolas</button>
+              <h3 id="organization-detail-title" class="mt-2 font-display text-2xl font-bold text-white truncate"></h3>
             </div>
-            <div class="flex flex-wrap gap-2 justify-end">
-              <a id="farm-spreadsheet-link" href="#" target="_blank" rel="noopener noreferrer"
+            <div class="flex flex-wrap gap-2">
+              <button id="organization-create-admin-button" onclick="openNewUserModal('organization-admin')"
                 class="hidden btn-outline px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
-                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Abrir Excel
-              </a>
-              <button onclick="openModal('modal-new-shed')" class="btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 squash-btn shrink-0">
-                <i data-lucide="plus" class="w-4 h-4"></i> Nuevo galpón
+                <i data-lucide="user-plus" class="w-4 h-4"></i> Crear administrador
+              </button>
+              <button id="organization-create-user-button" onclick="openNewUserModal('farm-member')"
+                class="hidden btn-secondary px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
+                <i data-lucide="users" class="w-4 h-4"></i> Crear usuario
+              </button>
+              <button id="organization-create-role-button" onclick="openCustomRoleModal()"
+                class="hidden btn-outline px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
+                <i data-lucide="shield-plus" class="w-4 h-4"></i> Crear rol
+              </button>
+              <button id="organization-create-farm-button" onclick="openNewFarmModal()"
+                class="hidden btn-primary px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn">
+                <i data-lucide="plus" class="w-4 h-4"></i> Crear granja
               </button>
             </div>
           </div>
-        <div id="sheds-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+          <section class="space-y-3">
+            <div>
+              <h4 class="font-display text-lg font-bold text-white">Administradores de la avícola</h4>
+              <p class="text-xs text-slate-400">Accesos vinculados directamente a este cliente</p>
+            </div>
+            <div id="organization-admin-list" class="grid sm:grid-cols-2 gap-3"></div>
+          </section>
+
+          <section class="space-y-3">
+            <div>
+              <h4 class="font-display text-lg font-bold text-white">Granjas</h4>
+              <p class="text-xs text-slate-400">Abre una granja para administrar galpones, QR y personal</p>
+            </div>
+            <div id="farms-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+          </section>
+
+          <section id="farm-detail-view" class="hidden space-y-5">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <button type="button" onclick="closeFarmDetail()" class="text-xs text-blue-300 hover:text-white">← Volver a la avícola</button>
+                <h3 id="farm-detail-title" class="mt-2 font-display text-xl font-bold text-white truncate"></h3>
+              </div>
+              <div class="flex flex-wrap gap-2 justify-end">
+                <a id="farm-spreadsheet-link" href="#" target="_blank" rel="noopener noreferrer"
+                  class="hidden btn-outline px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
+                  <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Abrir Excel
+                </a>
+                <button id="farm-detail-create-user" onclick="openNewUserModal('farm-member')"
+                  class="hidden btn-secondary px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
+                  <i data-lucide="user-plus" class="w-4 h-4"></i> Crear usuario
+                </button>
+                <button id="farm-detail-create-shed" onclick="openModal('modal-new-shed')"
+                  class="hidden btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn shrink-0">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Nuevo galpón
+                </button>
+              </div>
+            </div>
+            <div id="sheds-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+          </section>
         </section>
       </section>
 
@@ -546,14 +601,6 @@
               <h2 class="font-display text-xl font-bold text-white">Control Maestro Mackserviseg</h2>
               <p class="text-xs text-slate-400">Plan y Switches de Roles por Granja</p>
             </div>
-            <button onclick="openModal('modal-new-farm')" class="btn-secondary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 squash-btn">
-              <i data-lucide="plus" class="w-4 h-4"></i> Nueva Granja
-            </button>
-          </div>
-
-          <div class="space-y-3">
-            <label class="block text-xs font-semibold text-slate-300">Seleccionar Granja:</label>
-            <select id="admin-farm-select" onchange="renderAdminPanel()" class="w-full sm:w-96 bg-obsidian border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white"></select>
           </div>
 
           <div class="space-y-2 pt-2">
@@ -563,6 +610,11 @@
               <button onclick="applyPlan('operativo')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Operativo</button>
               <button onclick="applyPlan('integral')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Integral Full</button>
             </div>
+          </div>
+
+          <div id="admin-scope-selector" class="space-y-2">
+            <label for="admin-farm-select" class="block text-xs font-semibold text-slate-300">Granja seleccionada:</label>
+            <select id="admin-farm-select" onchange="renderAdminPanel()" class="w-full sm:w-96 bg-obsidian border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white"></select>
           </div>
 
           <div class="pt-3 space-y-2">
@@ -715,20 +767,28 @@
 
   <!-- Modal Nuevo Usuario -->
   <div id="modal-new-user" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-    <form onsubmit="createUser(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
-      <h3 class="font-display text-xl font-bold text-white">Crear Perfil Operativo</h3>
+    <form onsubmit="createUser(event)" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
+      <h3 id="new-user-title" class="font-display text-xl font-bold text-white">Crear Perfil Operativo</h3>
+      <input id="new-user-organization-id" type="hidden" />
+      <input id="new-user-mode" type="hidden" />
       <div class="grid grid-cols-2 gap-3">
         <input id="new-user-name" type="text" required placeholder="Nombre" class="bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
         <input id="new-user-last" type="text" required placeholder="Apellido" class="bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
       </div>
       <input id="new-user-email" type="email" required placeholder="Correo Electrónico" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
-      <div>
+      <div id="new-user-role-section">
         <label class="block text-xs text-slate-300 mb-1">Rol Asignado (Según plan activo de la granja)</label>
-        <select id="new-user-role" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
+        <select id="new-user-role" onchange="updateNewUserRoleControls()" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
       </div>
+      <div id="new-user-custom-role-section" class="hidden">
+        <label for="new-user-custom-role" class="block text-xs text-slate-300 mb-1">Rol operativo personalizado</label>
+        <select id="new-user-custom-role" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
+      </div>
+      <div id="new-user-farm-assignments" class="space-y-3"></div>
+      <p id="new-user-invitation-note" class="text-[11px] text-slate-400">Se enviará un correo de invitación para que la persona cree su contraseña.</p>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('modal-new-user')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
-        <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Guardar Usuario</button>
+        <button id="new-user-submit" type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Enviar invitación</button>
       </div>
     </form>
   </div>
@@ -749,7 +809,10 @@
         <input id="edit-user-email" type="email" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
       </label>
       <label class="block text-xs text-slate-300">Rol
-        <select id="edit-user-role" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
+        <select id="edit-user-role" onchange="toggleEditCustomRole()" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
+      </label>
+      <label id="edit-user-custom-role-section" class="hidden block text-xs text-slate-300">Rol personalizado
+        <select id="edit-user-custom-role" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
       </label>
       <p class="text-[11px] text-slate-400">Los roles con candado dependen del plan activo de la granja.</p>
       <div class="flex justify-end gap-2 pt-2">
@@ -770,6 +833,40 @@
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('modal-new-farm')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
         <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Crear Granja</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-new-organization" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <form onsubmit="createOrganization(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
+      <h3 class="font-display text-xl font-bold text-white">Crear perfil Avícola</h3>
+      <label class="block text-xs text-slate-300">Nombre del cliente
+        <input id="new-organization-name" type="text" required maxlength="100" placeholder="Ej: Avícola La Esperanza"
+          class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      </label>
+      <label class="block text-xs text-slate-300">ID de hoja de cálculo de Google (opcional)
+        <input id="new-organization-spreadsheet" type="text" placeholder="ID del documento"
+          class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('modal-new-organization')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
+        <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Crear perfil</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-custom-role" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <form onsubmit="createCustomRole(event)" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
+      <h3 class="font-display text-xl font-bold text-white">Crear rol operativo</h3>
+      <p class="text-xs text-slate-400">Elige únicamente las acciones operativas. La administración de usuarios, granjas y galpones sigue reservada a los administradores.</p>
+      <label class="block text-xs text-slate-300">Nombre del rol
+        <input id="custom-role-name" type="text" required minlength="2" maxlength="60" placeholder="Ej: Supervisor de bioseguridad"
+          class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      </label>
+      <div id="custom-role-capabilities" class="grid sm:grid-cols-2 gap-2"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('modal-custom-role')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
+        <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Guardar rol</button>
       </div>
     </form>
   </div>

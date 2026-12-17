@@ -51,69 +51,160 @@ Deno.serve(async (request) => {
     }
 
     const body = await request.json();
-    const farmId = String(body.farmId ?? "");
+    const organizationId = String(body.organizationId ?? "");
     const fullName = String(body.fullName ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
     const role = String(body.role ?? "");
-    if (!farmId || !fullName || fullName.length > 120 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !allowedRoles.has(role)) {
+    if (!organizationId || !fullName || fullName.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return Response.json({ error: "Invalid member details." }, { status: 400, headers: corsHeaders });
     }
 
     const callerId = authData.user.id;
-    const [platformAdminResult, farmResult] = await Promise.all([
-      admin.from("platform_admins").select("user_id").eq("user_id", callerId).maybeSingle(),
-      admin.from("farms").select("id, plan_tier, enabled_roles").eq("id", farmId).maybeSingle(),
-    ]);
-    if (platformAdminResult.error) throw platformAdminResult.error;
-    if (farmResult.error) throw farmResult.error;
-    const platformAdmin = platformAdminResult.data;
-    const farm = farmResult.data;
-    if (!farm) {
-      return Response.json({ error: "Farm not found." }, { status: 404, headers: corsHeaders });
-    }
+    const { data: platformAdmin, error: platformError } = await admin.from("platform_admins")
+      .select("user_id").eq("user_id", callerId).maybeSingle();
+    if (platformError) throw platformError;
     const isPlatformAdmin = Boolean(platformAdmin);
-    if (!isPlatformAdmin) {
-      const { data: membership, error: membershipError } = await admin.from("farm_members")
-        .select("role").eq("farm_id", farmId).eq("user_id", callerId).maybeSingle();
-      if (membershipError) throw membershipError;
-      if (membership?.role !== "farm_admin") {
-        return Response.json({ error: "You cannot manage members in this farm." }, { status: 403, headers: corsHeaders });
+
+    if (role === "organization_admin") {
+      if (!isPlatformAdmin) {
+        return Response.json({ error: "Only a platform administrator can create an organization administrator." }, { status: 403, headers: corsHeaders });
       }
+      const { data: organization, error: organizationError } = await admin.from("organizations")
+        .select("id").eq("id", organizationId).maybeSingle();
+      if (organizationError) throw organizationError;
+      if (!organization) {
+        return Response.json({ error: "Organization not found." }, { status: 404, headers: corsHeaders });
+      }
+      const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+        data: { full_name: fullName },
+        redirectTo: Deno.env.get("APP_URL") ?? "https://mackserviseg.github.io/mack-control-agro/",
+      });
+      if (inviteError) throw inviteError;
+      if (!inviteData.user) throw new Error("Supabase did not return the invited user.");
+
+      const { error: memberError } = await admin.from("organization_members").upsert({
+        organization_id: organizationId,
+        user_id: inviteData.user.id,
+        role: "organization_admin",
+      });
+      if (memberError) {
+        console.error("Invitation sent but organization assignment failed:", memberError);
+        return Response.json({
+          error: `Invitation sent, but organization assignment failed: ${memberError.message}`,
+        }, { status: 500, headers: corsHeaders });
+      }
+      return Response.json({ email, userId: inviteData.user.id }, { headers: corsHeaders });
     }
-    if (role === "farm_admin" && !isPlatformAdmin) {
-      return Response.json({ error: "Only a platform administrator can create farm administrators." }, { status: 403, headers: corsHeaders });
+
+    const assignments = Array.isArray(body.assignments) ? body.assignments : [];
+    if (!allowedRoles.has(role) || assignments.length < 1 || assignments.length > 30) {
+      return Response.json({ error: "Invalid role or farm assignments." }, { status: 400, headers: corsHeaders });
     }
-    if (role !== "farm_admin" && farm.enabled_roles?.[role] !== true) {
-      return Response.json({ error: "This role is disabled by the farm plan." }, { status: 403, headers: corsHeaders });
+
+    const farmIds = [...new Set(assignments.map((item: { farmId?: unknown }) => String(item?.farmId ?? "")))];
+    if (farmIds.length !== assignments.length || farmIds.some((id) => !id)) {
+      return Response.json({ error: "Each farm must appear only once in the assignments." }, { status: 400, headers: corsHeaders });
     }
-    if (role === "farm_admin") {
-      const { count, error: countError } = await admin.from("farm_members")
-        .select("user_id", { count: "exact", head: true })
-        .eq("farm_id", farmId).eq("role", "farm_admin");
-      if (countError) throw countError;
-      if ((count ?? 0) >= 3) {
-        return Response.json({ error: "This farm already has three administrators." }, { status: 409, headers: corsHeaders });
+
+    const [{ data: farms, error: farmsError }, { data: orgAdmin, error: orgAdminError }] = await Promise.all([
+      admin.from("farms").select("id, organization_id, name, plan_tier, enabled_roles")
+        .in("id", farmIds),
+      admin.from("organization_members").select("organization_id")
+        .eq("organization_id", organizationId).eq("user_id", callerId)
+        .eq("role", "organization_admin").maybeSingle(),
+    ]);
+    if (farmsError) throw farmsError;
+    if (orgAdminError) throw orgAdminError;
+    if (farms.length !== farmIds.length ||
+      farms.some((farm) => farm.organization_id !== organizationId)) {
+      return Response.json({ error: "All assigned farms must belong to this organization." }, { status: 400, headers: corsHeaders });
+    }
+
+    const canManageOrganization = isPlatformAdmin || Boolean(orgAdmin);
+    if (!canManageOrganization) {
+      const { data: callerMemberships, error: callerMembershipError } = await admin.from("farm_members")
+        .select("farm_id, role").eq("user_id", callerId).in("farm_id", farmIds);
+      if (callerMembershipError) throw callerMembershipError;
+      if (callerMemberships.length !== farmIds.length ||
+        callerMemberships.some((membership) => membership.role !== "farm_admin")) {
+        return Response.json({ error: "You cannot manage members in all selected farms." }, { status: 403, headers: corsHeaders });
       }
     }
 
-    const appUrl = Deno.env.get("APP_URL") ?? "https://mackserviseg.github.io/mack-control-agro/";
+    if (role === "farm_admin" && !canManageOrganization) {
+      return Response.json({ error: "Only an organization administrator can assign farm administrator access." }, { status: 403, headers: corsHeaders });
+    }
+
+    const customRoleId = role === "personalizado" ? String(body.customRoleId ?? "") : "";
+    if (role === "personalizado" && !customRoleId) {
+      return Response.json({ error: "Choose a custom role for this profile." }, { status: 400, headers: corsHeaders });
+    }
+    if (customRoleId) {
+      const { data: customRole, error: customRoleError } = await admin.from("custom_roles")
+        .select("id, organization_id").eq("id", customRoleId).maybeSingle();
+      if (customRoleError) throw customRoleError;
+      if (!customRole || customRole.organization_id !== organizationId) {
+        return Response.json({ error: "The selected custom role does not belong to this organization." }, { status: 400, headers: corsHeaders });
+      }
+    }
+
+    const normalizedAssignments = [];
+    for (const assignment of assignments) {
+      const farm = farms.find((item) => item.id === assignment.farmId);
+      if (!farm) throw new Error("An assigned farm could not be validated.");
+      if (role !== "farm_admin" && farm.enabled_roles?.[role] !== true) {
+        return Response.json({ error: `The selected role is disabled by the plan for ${farm.name ?? "a farm"}.` }, { status: 403, headers: corsHeaders });
+      }
+      const allSheds = role === "farm_admin" || assignment.allSheds === true;
+      const shedIds = allSheds
+        ? []
+        : [...new Set(Array.isArray(assignment.shedIds) ? assignment.shedIds.map(String) : [])];
+      if (!allSheds && !shedIds.length) {
+        return Response.json({ error: "Choose at least one shed or allow access to all sheds." }, { status: 400, headers: corsHeaders });
+      }
+      if (!allSheds) {
+        const { data: sheds, error: shedsError } = await admin.from("sheds").select("id")
+          .eq("farm_id", farm.id).in("id", shedIds);
+        if (shedsError) throw shedsError;
+        if (sheds.length !== shedIds.length) {
+          return Response.json({ error: "A selected shed does not belong to its farm." }, { status: 400, headers: corsHeaders });
+        }
+      }
+      if (role === "farm_admin") {
+        const { count, error: countError } = await admin.from("farm_members")
+          .select("user_id", { count: "exact", head: true })
+          .eq("farm_id", farm.id).eq("role", "farm_admin");
+        if (countError) throw countError;
+        if ((count ?? 0) >= 3) {
+          return Response.json({ error: `The farm ${farm.name ?? ""} already has three administrators.` }, { status: 409, headers: corsHeaders });
+        }
+      }
+      normalizedAssignments.push({
+        farmId: farm.id,
+        role,
+        customRoleId,
+        allSheds,
+        shedIds,
+      });
+    }
+
     const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { full_name: fullName },
-      redirectTo: appUrl,
+      redirectTo: Deno.env.get("APP_URL") ?? "https://mackserviseg.github.io/mack-control-agro/",
     });
     if (inviteError) throw inviteError;
     if (!inviteData.user) throw new Error("Supabase did not return the invited user.");
 
-    const { error: memberError } = await admin.from("farm_members").insert({
-      farm_id: farmId,
-      user_id: inviteData.user.id,
-      role,
+    const { error: assignmentError } = await admin.rpc("apply_user_farm_access", {
+      target_user_id: inviteData.user.id,
+      target_organization_id: organizationId,
+      assignments: normalizedAssignments,
     });
-    if (memberError) {
-      console.error("Invitation sent but farm membership could not be created:", memberError);
+    if (assignmentError) {
+      console.error("Invitation sent but farm assignments failed:", assignmentError);
       return Response.json({
-        error: `Invitation sent, but farm assignment failed: ${memberError.message}`,
+        error: `Invitation sent, but farm assignment failed: ${assignmentError.message}`,
       }, { status: 500, headers: corsHeaders });
     }
 

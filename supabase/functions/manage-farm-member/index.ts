@@ -55,28 +55,36 @@ Deno.serve(async (request) => {
     const fullName = String(body.fullName ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
     const role = String(body.role ?? "");
+    const customRoleId = role === "personalizado" ? String(body.customRoleId ?? "") : null;
     if (!farmId || !userId || !fullName || fullName.length > 120 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !allowedRoles.has(role)) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !allowedRoles.has(role) ||
+      (role === "personalizado" && !customRoleId)) {
       return Response.json({ error: "Invalid member details." }, { status: 400, headers: corsHeaders });
     }
 
     const callerId = authData.user.id;
     const [platformAdminResult, farmResult, membershipResult] = await Promise.all([
       admin.from("platform_admins").select("user_id").eq("user_id", callerId).maybeSingle(),
-      admin.from("farms").select("id, enabled_roles").eq("id", farmId).maybeSingle(),
+      admin.from("farms").select("id, organization_id, enabled_roles").eq("id", farmId).maybeSingle(),
       admin.from("farm_members").select("role").eq("farm_id", farmId).eq("user_id", userId).maybeSingle(),
     ]);
     if (platformAdminResult.error) throw platformAdminResult.error;
     if (farmResult.error) throw farmResult.error;
     if (membershipResult.error) throw membershipResult.error;
-    const platformAdmin = platformAdminResult.data;
     const farm = farmResult.data;
     const membership = membershipResult.data;
     if (!farm || !membership) {
       return Response.json({ error: "Farm member not found." }, { status: 404, headers: corsHeaders });
     }
-    const isPlatformAdmin = Boolean(platformAdmin);
-    if (!isPlatformAdmin) {
+
+    const isPlatformAdmin = Boolean(platformAdminResult.data);
+    const { data: organizationAdmin, error: organizationAdminError } = await admin.from("organization_members")
+      .select("organization_id").eq("organization_id", farm.organization_id)
+      .eq("user_id", callerId).eq("role", "organization_admin").maybeSingle();
+    if (organizationAdminError) throw organizationAdminError;
+    const canManageOrganization = isPlatformAdmin || Boolean(organizationAdmin);
+
+    if (!canManageOrganization) {
       const { data: callerMembership, error: callerMembershipError } = await admin.from("farm_members")
         .select("role").eq("farm_id", farmId).eq("user_id", callerId).maybeSingle();
       if (callerMembershipError) throw callerMembershipError;
@@ -87,11 +95,19 @@ Deno.serve(async (request) => {
         return Response.json({ error: "You cannot change your own farm role." }, { status: 403, headers: corsHeaders });
       }
     }
-    if (role === "farm_admin" && !isPlatformAdmin && membership.role !== "farm_admin") {
-      return Response.json({ error: "Only a platform administrator can assign farm administrator access." }, { status: 403, headers: corsHeaders });
+    if (role === "farm_admin" && !canManageOrganization && membership.role !== "farm_admin") {
+      return Response.json({ error: "Only an organization administrator can assign farm administrator access." }, { status: 403, headers: corsHeaders });
     }
     if (role !== "farm_admin" && farm.enabled_roles?.[role] !== true) {
       return Response.json({ error: "This role is disabled by the farm plan." }, { status: 403, headers: corsHeaders });
+    }
+    if (customRoleId) {
+      const { data: customRole, error: customRoleError } = await admin.from("custom_roles")
+        .select("id, organization_id").eq("id", customRoleId).maybeSingle();
+      if (customRoleError) throw customRoleError;
+      if (!customRole || customRole.organization_id !== farm.organization_id) {
+        return Response.json({ error: "The custom role does not belong to this organization." }, { status: 400, headers: corsHeaders });
+      }
     }
 
     const { data: targetAuthData, error: targetAuthError } = await admin.auth.admin.getUserById(userId);
@@ -110,11 +126,21 @@ Deno.serve(async (request) => {
       .eq("id", userId);
     if (profileError) throw profileError;
 
+    const update: Record<string, unknown> = {
+      role,
+      custom_role_id: customRoleId,
+    };
+    if (role === "farm_admin") update.all_sheds = true;
     const { error: roleError } = await admin.from("farm_members")
-      .update({ role }).eq("farm_id", farmId).eq("user_id", userId);
+      .update(update).eq("farm_id", farmId).eq("user_id", userId);
     if (roleError) throw roleError;
+    if (role === "farm_admin") {
+      const { error: shedScopeError } = await admin.from("farm_member_sheds")
+        .delete().eq("farm_id", farmId).eq("user_id", userId);
+      if (shedScopeError) throw shedScopeError;
+    }
 
-    return Response.json({ userId, fullName, email, role }, { headers: corsHeaders });
+    return Response.json({ userId, fullName, email, role, customRoleId }, { headers: corsHeaders });
   } catch (error) {
     console.error("manage-farm-member failed:", error);
     return Response.json({

@@ -63,7 +63,16 @@ const ROLE_ACTIONS = {
   ]
 };
 
-let db = { organizations: [], farms: [], users: [], sheds: [], logs: [] };
+let db = {
+  organizations: [],
+  organizationMembers: [],
+  customRoles: [],
+  farms: [],
+  users: [],
+  farmMemberSheds: [],
+  sheds: [],
+  logs: []
+};
 let currentUser = null;
 let pendingReportAction = null;
 let deferredInstallPrompt = null;
@@ -71,12 +80,52 @@ let compressedReportPhoto = null;
 let reportPhotoPreviewUrl = null;
 let activeQrScanner = null;
 let currentFarmDetailId = null;
+let currentOrganizationDetailId = null;
+let activeScanActions = [];
 
-function getRoleLabel(roleId) {
+function getRoleLabel(roleId, customRoleId = null) {
   if (roleId === 'super_admin') return 'SuperAdmin Mackserviseg';
-  if (roleId === 'granja_admin') return 'Administrador de Granja';
+  if (roleId === 'organization_admin') return 'Administrador de Avícola';
+  if (roleId === 'granja_admin' || roleId === 'farm_admin') return 'Administrador de Granja';
+  if (roleId === 'personalizado' && customRoleId) {
+    const customRole = db.customRoles.find(role => role.id === customRoleId);
+    if (customRole) return customRole.name;
+  }
   const found = ALL_ROLES.find(r => r.id === roleId);
   return found ? found.label : roleId;
+}
+
+function isManagementUser(user = currentUser) {
+  return Boolean(user && ['super_admin', 'organization_admin', 'granja_admin'].includes(user.role));
+}
+
+function isFarmAdmin(user = currentUser, farmId = user?.farmId) {
+  if (!user || !farmId) return false;
+  if (user.role === 'super_admin' || user.role === 'organization_admin') return true;
+  return user.memberships?.some(membership =>
+    membership.farmId === farmId && membership.role === 'farm_admin'
+  ) || false;
+}
+
+function getAccessibleFarmIds() {
+  if (!currentUser) return [];
+  if (currentUser.role === 'super_admin') return db.farms.map(farm => farm.id);
+  const ids = new Set((currentUser.memberships || []).map(membership => membership.farmId));
+  const organizationIds = new Set((currentUser.organizationMemberships || [])
+    .filter(membership => membership.role === 'organization_admin')
+    .map(membership => membership.organizationId));
+  db.farms.forEach(farm => {
+    if (organizationIds.has(farm.organizationId)) ids.add(farm.id);
+  });
+  return [...ids];
+}
+
+function hasShedAccess(shed) {
+  if (!currentUser || !shed) return false;
+  if (currentUser.role === 'super_admin' || isFarmAdmin(currentUser, shed.farmId)) return true;
+  const membership = currentUser.memberships?.find(item => item.farmId === shed.farmId);
+  if (!membership) return false;
+  return membership.allSheds || membership.shedIds.includes(shed.id);
 }
 
 function showToast(msg, type = 'ok') {
@@ -356,19 +405,26 @@ async function loadAuthenticatedWorkspace(authUser) {
 
   const { data: memberships, error: membershipError } = await supabaseClient
     .from('farm_members')
-    .select('farm_id, user_id, role');
+    .select('farm_id, user_id, role, custom_role_id, all_sheds');
   if (membershipError) throw membershipError;
 
+  const { data: organizationMemberships, error: organizationMembershipError } = await supabaseClient
+    .from('organization_members')
+    .select('organization_id, user_id, role');
+  if (organizationMembershipError) throw organizationMembershipError;
+
   const isPlatformAdmin = Boolean(platformAdmin);
-  if (!isPlatformAdmin && !memberships.length) {
-    throw new Error('Tu cuenta todavía no está asignada a una granja. Contacta al administrador.');
+  if (!isPlatformAdmin && !memberships.length && !organizationMemberships.length) {
+    throw new Error('Tu cuenta todavía no está asignada a una avícola o granja. Contacta al administrador.');
   }
 
   const [
     { data: organizations, error: organizationsError },
     { data: farms, error: farmsError },
     { data: sheds, error: shedsError },
-    { data: reports, error: reportsError }
+    { data: reports, error: reportsError },
+    { data: customRoles, error: customRolesError },
+    { data: farmMemberSheds, error: farmMemberShedsError }
   ] = await Promise.all([
     supabaseClient.from('organizations').select('id, name, slug, spreadsheet_id').order('name'),
     supabaseClient.from('farms').select('id, organization_id, name, city, plan_tier, spreadsheet_tab, enabled_roles').order('name'),
@@ -376,14 +432,21 @@ async function loadAuthenticatedWorkspace(authUser) {
     supabaseClient.from('reports')
       .select('id, farm_id, shed_id, action_label, report_type, notes, gps_latitude, gps_longitude, gps_accuracy_meters, reporter_name, reporter_role, created_at')
       .order('created_at', { ascending: false })
-      .limit(250)
+      .limit(250),
+    supabaseClient.from('custom_roles').select('id, organization_id, name, capabilities').order('name'),
+    supabaseClient.from('farm_member_sheds').select('farm_id, user_id, shed_id')
   ]);
   if (organizationsError) throw organizationsError;
   if (farmsError) throw farmsError;
   if (shedsError) throw shedsError;
   if (reportsError) throw reportsError;
+  if (customRolesError) throw customRolesError;
+  if (farmMemberShedsError) throw farmMemberShedsError;
 
-  const userIds = [...new Set(memberships.map(member => member.user_id))];
+  const userIds = [...new Set([
+    ...memberships.map(member => member.user_id),
+    ...organizationMemberships.map(member => member.user_id)
+  ])];
   const { data: profiles, error: profilesError } = userIds.length
     ? await supabaseClient.from('profiles').select('id, email, full_name').in('id', userIds)
     : { data: [], error: null };
@@ -392,6 +455,22 @@ async function loadAuthenticatedWorkspace(authUser) {
   db.organizations = organizations.map(organization => ({
     ...organization,
     spreadsheetId: organization.spreadsheet_id
+  }));
+  db.organizationMembers = organizationMemberships.map(member => {
+    const memberProfile = profiles.find(item => item.id === member.user_id);
+    return {
+      organizationId: member.organization_id,
+      userId: member.user_id,
+      role: member.role,
+      name: memberProfile?.full_name || '',
+      email: memberProfile?.email || ''
+    };
+  });
+  db.customRoles = customRoles.map(role => ({
+    id: role.id,
+    organizationId: role.organization_id,
+    name: role.name,
+    capabilities: role.capabilities || []
   }));
   db.farms = farms.map(farm => ({
     id: farm.id,
@@ -407,6 +486,11 @@ async function loadAuthenticatedWorkspace(authUser) {
     farmId: shed.farm_id,
     name: shed.name,
     qrToken: shed.qr_token
+  }));
+  db.farmMemberSheds = farmMemberSheds.map(assignment => ({
+    farmId: assignment.farm_id,
+    userId: assignment.user_id,
+    shedId: assignment.shed_id
   }));
   db.logs = reports.map(report => {
     const shed = db.sheds.find(item => item.id === report.shed_id);
@@ -429,25 +513,63 @@ async function loadAuthenticatedWorkspace(authUser) {
   db.users = memberships.map(member => {
     const memberProfile = profiles.find(item => item.id === member.user_id);
     const person = formatPersonName(memberProfile ? memberProfile.full_name : '');
+    const assignedShedIds = db.farmMemberSheds
+      .filter(assignment => assignment.farmId === member.farm_id && assignment.userId === member.user_id)
+      .map(assignment => assignment.shedId);
+    const customRole = db.customRoles.find(role => role.id === member.custom_role_id);
     return {
       id: member.user_id,
       farmId: member.farm_id,
       name: person.name,
       lastName: person.lastName,
       email: memberProfile ? memberProfile.email : '',
-      role: member.role === 'farm_admin' ? 'granja_admin' : member.role
+      role: member.role === 'farm_admin' ? 'granja_admin' : member.role,
+      customRoleId: member.custom_role_id,
+      customRoleName: customRole?.name || '',
+      allSheds: member.all_sheds,
+      shedIds: assignedShedIds
     };
   });
 
-  const membership = memberships.find(item => item.user_id === authUser.id);
+  const userMemberships = memberships.filter(item => item.user_id === authUser.id).map(item => ({
+    farmId: item.farm_id,
+    role: item.role,
+    customRoleId: item.custom_role_id,
+    allSheds: item.all_sheds,
+    shedIds: db.farmMemberSheds
+      .filter(assignment => assignment.farmId === item.farm_id && assignment.userId === authUser.id)
+      .map(assignment => assignment.shedId)
+  }));
+  const userOrganizationMemberships = organizationMemberships
+    .filter(item => item.user_id === authUser.id)
+    .map(item => ({ organizationId: item.organization_id, role: item.role }));
+  const storedFarmId = localStorage.getItem(`mack-control-farm:${authUser.id}`);
+  const organizationAdminIds = new Set(userOrganizationMemberships
+    .filter(item => item.role === 'organization_admin')
+    .map(item => item.organizationId));
+  const defaultOrganizationFarm = db.farms.find(farm => organizationAdminIds.has(farm.organizationId));
+  const currentMembership = userMemberships.find(item => item.farmId === storedFarmId) ||
+    userMemberships[0] ||
+    (defaultOrganizationFarm ? { farmId: defaultOrganizationFarm.id } : null);
+  const isOrganizationAdmin = userOrganizationMemberships.some(item => item.role === 'organization_admin');
+  if (!isPlatformAdmin && !currentMembership && !isOrganizationAdmin) {
+    throw new Error('Tu cuenta no tiene acceso operativo a una granja. Contacta al administrador.');
+  }
   const person = formatPersonName(profile.full_name || '');
   return {
     id: authUser.id,
     email: profile.email || authUser.email,
     name: person.name || profile.email || authUser.email,
     lastName: person.lastName,
-    role: isPlatformAdmin ? 'super_admin' : membership.role === 'farm_admin' ? 'granja_admin' : membership.role,
-    farmId: membership ? membership.farm_id : 'all'
+    role: isPlatformAdmin
+      ? 'super_admin'
+      : isOrganizationAdmin
+        ? 'organization_admin'
+        : currentMembership?.role === 'farm_admin' ? 'granja_admin' : currentMembership?.role,
+    farmId: currentMembership?.farmId || db.farms[0]?.id || null,
+    memberships: userMemberships,
+    organizationMemberships: userOrganizationMemberships,
+    customRoleId: currentMembership?.customRoleId || null
   };
 }
 
@@ -503,23 +625,45 @@ function startSession(user) {
   document.getElementById('landing-view').classList.add('hidden');
   document.getElementById('app-view').classList.remove('hidden');
   document.getElementById('app-user-name').textContent = `${user.name} ${user.lastName}`;
-  document.getElementById('app-user-role').textContent = getRoleLabel(user.role);
+  document.getElementById('app-user-role').textContent = getRoleLabel(user.role, user.customRoleId);
 
-  const isAdmin = user.role === 'super_admin' || user.role === 'granja_admin';
+  const isAdmin = isManagementUser(user);
   document.getElementById('nav-tab-admin').classList.toggle('hidden', !isAdmin);
   document.querySelector('[data-tab="sheds"]').classList.toggle('hidden', !isAdmin);
   document.getElementById('app-tab-bar').classList.toggle('two-roles', !isAdmin);
   document.getElementById('profile-name').textContent = `${user.name} ${user.lastName}`.trim();
   document.getElementById('profile-email').textContent = user.email;
-  document.getElementById('profile-role').textContent = getRoleLabel(user.role);
+  document.getElementById('profile-role').textContent = getRoleLabel(user.role, user.customRoleId);
 
   populateFiltersAndSelects();
+  renderOrganizationCards();
   renderLogs();
   renderSheds();
   renderScanActions();
   if (isAdmin) renderAdminPanel();
   switchTab('logs');
   showToast(`Bienvenido, ${user.name}`);
+}
+
+function changeActiveFarm(farmId) {
+  const farm = db.farms.find(item => item.id === farmId);
+  if (!farm || !getAccessibleFarmIds().includes(farmId)) return;
+  currentUser.farmId = farmId;
+  const membership = currentUser.memberships?.find(item => item.farmId === farmId);
+  if (currentUser.role !== 'super_admin' && currentUser.role !== 'organization_admin') {
+    currentUser.role = membership?.role === 'farm_admin' ? 'granja_admin' : membership?.role;
+    currentUser.customRoleId = membership?.customRoleId || null;
+  }
+  localStorage.setItem(`mack-control-farm:${currentUser.id}`, farmId);
+  document.getElementById('app-user-role').textContent = getRoleLabel(currentUser.role, currentUser.customRoleId);
+  document.getElementById('profile-role').textContent = getRoleLabel(currentUser.role, currentUser.customRoleId);
+  const adminFarmSelect = document.getElementById('admin-farm-select');
+  if (adminFarmSelect) adminFarmSelect.value = farmId;
+  populateFiltersAndSelects();
+  renderLogs();
+  renderSheds();
+  renderScanActions();
+  if (isManagementUser()) renderAdminPanel();
 }
 
 async function logout() {
@@ -530,7 +674,19 @@ async function logout() {
     return;
   }
   currentUser = null;
-  db = { organizations: [], farms: [], users: [], sheds: [], logs: [] };
+  currentOrganizationDetailId = null;
+  currentFarmDetailId = null;
+  activeScanActions = [];
+  db = {
+    organizations: [],
+    organizationMembers: [],
+    customRoles: [],
+    farms: [],
+    users: [],
+    farmMemberSheds: [],
+    sheds: [],
+    logs: []
+  };
   document.getElementById('app-view').classList.add('hidden');
   document.getElementById('landing-view').classList.remove('hidden');
 }
@@ -614,7 +770,7 @@ async function restoreAuthSession() {
 }
 
 function switchTab(tab) {
-  const isAdmin = currentUser && ['super_admin', 'granja_admin'].includes(currentUser.role);
+  const isAdmin = isManagementUser();
   if ((tab === 'sheds' || tab === 'admin') && !isAdmin) tab = 'logs';
   if (tab !== 'scan') stopQrScan();
   if (tab !== 'sheds') closeFarmDetail();
@@ -631,15 +787,14 @@ function openProfile() {
   if (!currentUser) return;
   document.getElementById('profile-name').textContent = `${currentUser.name} ${currentUser.lastName}`.trim();
   document.getElementById('profile-email').textContent = currentUser.email;
-  document.getElementById('profile-role').textContent = getRoleLabel(currentUser.role);
+  document.getElementById('profile-role').textContent = getRoleLabel(currentUser.role, currentUser.customRoleId);
   openModal('modal-profile');
 }
 
 function getVisibleSheds() {
   if (!currentUser) return [];
-  return currentUser.role === 'super_admin'
-    ? db.sheds
-    : db.sheds.filter(s => s.farmId === currentUser.farmId);
+  const farmIds = new Set(getAccessibleFarmIds());
+  return db.sheds.filter(shed => farmIds.has(shed.farmId) && hasShedAccess(shed));
 }
 
 function escapeHtml(value = '') {
@@ -658,21 +813,35 @@ function populateFiltersAndSelects() {
   const scanSelect = document.getElementById('scan-shed-select');
   filterShed.innerHTML = `<option value="all">Todos los Galpones</option>` +
     sheds.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
-  scanSelect.innerHTML = sheds.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  scanSelect.innerHTML = sheds.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
   scanSelect.value = '';
   document.getElementById('scanned-shed-card').classList.add('hidden');
 
   const farmSelect = document.getElementById('admin-farm-select');
   if (farmSelect) {
-    const farms = currentUser.role === 'super_admin'
-      ? db.farms
-      : db.farms.filter(farm => farm.id === currentUser.farmId);
+    const farms = db.farms.filter(farm => getAccessibleFarmIds().includes(farm.id));
     farmSelect.innerHTML = farms.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}${f.city ? ` (${escapeHtml(f.city)})` : ''}</option>`).join('');
-    if (currentUser.role === 'granja_admin') farmSelect.value = currentUser.farmId;
+    if (currentUser.farmId && farms.some(farm => farm.id === currentUser.farmId)) {
+      farmSelect.value = currentUser.farmId;
+    }
+  }
+  const contextSelect = document.getElementById('app-farm-context');
+  if (contextSelect) {
+    const farms = db.farms.filter(farm => getAccessibleFarmIds().includes(farm.id));
+    contextSelect.innerHTML = farms.map(farm =>
+      `<option value="${escapeHtml(farm.id)}">${escapeHtml(farm.name)}</option>`
+    ).join('');
+    contextSelect.classList.toggle('hidden', farms.length < 2);
+    if (currentUser.farmId) contextSelect.value = currentUser.farmId;
   }
   const organizationSelect = document.getElementById('new-farm-org');
   if (organizationSelect) {
-    organizationSelect.innerHTML = db.organizations
+    const organizationIds = currentUser.role === 'super_admin'
+      ? new Set(db.organizations.map(organization => organization.id))
+      : new Set((currentUser.organizationMemberships || [])
+        .filter(membership => membership.role === 'organization_admin')
+        .map(membership => membership.organizationId));
+    organizationSelect.innerHTML = db.organizations.filter(organization => organizationIds.has(organization.id))
       .map(organization => `<option value="${escapeHtml(organization.id)}">${escapeHtml(organization.name)}</option>`)
       .join('');
   }
@@ -681,9 +850,8 @@ function populateFiltersAndSelects() {
 function renderLogs() {
   const shedFilter = document.getElementById('filter-shed').value;
   const typeFilter = document.getElementById('filter-type').value;
-  let list = currentUser.role === 'super_admin'
-    ? [...db.logs]
-    : db.logs.filter(l => l.farmId === currentUser.farmId);
+  const accessibleFarmIds = new Set(getAccessibleFarmIds());
+  let list = db.logs.filter(log => accessibleFarmIds.has(log.farmId));
 
   if (shedFilter !== 'all') list = list.filter(l => l.shedId === shedFilter);
   if (typeFilter !== 'all') list = list.filter(l => l.type === typeFilter);
@@ -716,13 +884,27 @@ function renderScanActions() {
     container.innerHTML = '<p class="sm:col-span-2 text-xs text-slate-400">Escanea un QR o selecciona un galpón para continuar.</p>';
     return;
   }
-  const roleKey = (currentUser.role === 'super_admin' || currentUser.role === 'granja_admin')
+  const roleKey = (currentUser.role === 'super_admin' ||
+    currentUser.role === 'organization_admin' || currentUser.role === 'granja_admin')
     ? 'vigilante'
     : currentUser.role;
-  const actions = ROLE_ACTIONS[roleKey] || ROLE_ACTIONS.vigilante;
+  const customRole = roleKey === 'personalizado'
+    ? db.customRoles.find(role => role.id === currentUser.customRoleId)
+    : null;
+  const actions = customRole
+    ? customRole.capabilities.map(capability => {
+      const [sourceRole, index] = capability.split('.');
+      return ROLE_ACTIONS[sourceRole]?.[Number(index)];
+    }).filter(Boolean)
+    : ROLE_ACTIONS[roleKey] || ROLE_ACTIONS.vigilante;
+  activeScanActions = actions;
+  if (!actions.length) {
+    container.innerHTML = '<p class="sm:col-span-2 text-xs text-slate-400">Este rol aún no tiene acciones habilitadas. Contacta al administrador de la avícola.</p>';
+    return;
+  }
 
   container.innerHTML = actions.map((a, idx) => `
-    <button onclick="triggerScanAction('${roleKey}', ${idx})"
+    <button onclick="triggerScanAction(${idx})"
       class="p-4 rounded-xl border text-left flex items-center gap-3 transition squash-btn ${
         a.type === 'alert'
           ? 'bg-ducati/15 border-ducati/40 text-red-200 hover:bg-ducati/25'
@@ -767,7 +949,7 @@ async function startQrScan() {
         await stopQrScan();
         const token = decodedText.trim();
         const shed = db.sheds.find(item => item.qrToken === token || item.id === token);
-        if (!shed || (currentUser.role !== 'super_admin' && shed.farmId !== currentUser.farmId)) {
+        if (!shed || !hasShedAccess(shed)) {
           document.getElementById('qr-scan-status').textContent = 'Ese código no corresponde a un galpón asignado a tu cuenta.';
           return;
         }
@@ -825,8 +1007,9 @@ function getCurrentLocation() {
   });
 }
 
-async function triggerScanAction(roleKey, idx) {
-  const action = ROLE_ACTIONS[roleKey][idx];
+async function triggerScanAction(idx) {
+  const action = activeScanActions[idx];
+  if (!action) return;
   const shedId = document.getElementById('scan-shed-select').value;
   const shed = db.sheds.find(s => s.id === shedId);
   if (!shed) return;
@@ -866,7 +1049,7 @@ async function addLog(shed, action, type, notes) {
   let photoPath = null;
   if (compressedReportPhoto) {
     const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    photoPath = `${shed.farmId}/${uniqueId}.jpg`;
+    photoPath = `${shed.farmId}/${shed.id}/${uniqueId}.jpg`;
     const { error: uploadError } = await supabaseClient.storage
       .from('report-evidence')
       .upload(photoPath, compressedReportPhoto, { contentType: 'image/jpeg', upsert: false });
@@ -902,11 +1085,94 @@ async function addLog(shed, action, type, notes) {
   showToast(type === 'alert' ? 'Novedad registrada y notificada' : 'Registro guardado con éxito', type);
 }
 
+function renderOrganizationCards() {
+  const container = document.getElementById('organizations-grid');
+  if (!container) return;
+  const accessibleOrganizationIds = new Set([
+    ...(currentUser?.organizationMemberships || []).map(item => item.organizationId),
+    ...db.farms.filter(farm => getAccessibleFarmIds().includes(farm.id)).map(farm => farm.organizationId)
+  ]);
+  const organizations = db.organizations.filter(organization =>
+    currentUser?.role === 'super_admin' || accessibleOrganizationIds.has(organization.id)
+  );
+  const createButton = document.getElementById('create-organization-button');
+  if (createButton) createButton.classList.toggle('hidden', currentUser?.role !== 'super_admin');
+  container.innerHTML = organizations.map(organization => `
+    <button type="button" onclick="openOrganizationProfile('${escapeHtml(organization.id)}')"
+      class="p-5 rounded-2xl glass-panel border border-white/10 text-left hover:border-klein/50 transition squash-btn">
+      <span class="inline-flex rounded-lg bg-klein/20 p-2 text-blue-300"><i data-lucide="building-2" class="w-5 h-5"></i></span>
+      <span class="mt-4 block font-display text-lg font-bold text-white">${escapeHtml(organization.name)}</span>
+      <span class="mt-1 block text-xs text-slate-400">Perfil Avícola · ${db.farms.filter(farm => farm.organizationId === organization.id).length} granjas</span>
+    </button>
+  `).join('');
+  if (window.lucide) lucide.createIcons();
+}
+
+function openOrganizationProfile(organizationId) {
+  const organization = db.organizations.find(item => item.id === organizationId);
+  if (!organization) return;
+  const accessible = currentUser.role === 'super_admin' ||
+    (currentUser.organizationMemberships || []).some(item => item.organizationId === organizationId) ||
+    db.farms.some(farm => farm.organizationId === organizationId && getAccessibleFarmIds().includes(farm.id));
+  if (!accessible) return;
+  currentOrganizationDetailId = organizationId;
+  currentFarmDetailId = null;
+  document.getElementById('organizations-grid').classList.add('hidden');
+  document.getElementById('organization-detail-view').classList.remove('hidden');
+  document.getElementById('farm-detail-view').classList.add('hidden');
+  document.getElementById('farms-grid').classList.remove('hidden');
+  document.getElementById('organization-detail-title').textContent = organization.name;
+  const createFarmButton = document.getElementById('organization-create-farm-button');
+  createFarmButton.classList.toggle('hidden', !(
+    currentUser.role === 'super_admin' ||
+    (currentUser.organizationMemberships || []).some(item =>
+      item.organizationId === organizationId && item.role === 'organization_admin'
+    )
+  ));
+  const createMemberButton = document.getElementById('organization-create-user-button');
+  createMemberButton.classList.toggle('hidden', !(
+    currentUser.role === 'super_admin' ||
+    currentUser.role === 'organization_admin' ||
+    getAssignableFarms(organizationId).length > 0
+  ));
+  const createOrgAdminButton = document.getElementById('organization-create-admin-button');
+  createOrgAdminButton.classList.toggle('hidden', currentUser.role !== 'super_admin');
+  const customRoleButton = document.getElementById('organization-create-role-button');
+  customRoleButton.classList.toggle('hidden', !(
+    currentUser.role === 'super_admin' ||
+    (currentUser.organizationMemberships || []).some(item =>
+      item.organizationId === organizationId && item.role === 'organization_admin'
+    )
+  ));
+  const admins = db.organizationMembers.filter(member =>
+    member.organizationId === organizationId && member.role === 'organization_admin'
+  );
+  document.getElementById('organization-admin-list').innerHTML = admins.length
+    ? admins.map(admin => `
+      <div class="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+        <p class="text-sm font-semibold text-white">${escapeHtml(admin.name || admin.email)}</p>
+        <p class="text-xs text-slate-400">${escapeHtml(admin.email)} · Administrador de Avícola</p>
+      </div>
+    `).join('')
+    : '<p class="text-xs text-slate-400">Aún no hay administradores asignados a esta avícola.</p>';
+  renderFarmCards();
+  if (window.lucide) lucide.createIcons();
+}
+
+function closeOrganizationProfile() {
+  closeFarmDetail();
+  currentOrganizationDetailId = null;
+  document.getElementById('organization-detail-view').classList.add('hidden');
+  document.getElementById('organizations-grid').classList.remove('hidden');
+}
+
 function renderFarmCards() {
   const container = document.getElementById('farms-grid');
-  const farms = currentUser.role === 'super_admin'
-    ? db.farms
-    : db.farms.filter(farm => farm.id === currentUser.farmId);
+  if (!container || !currentOrganizationDetailId) return;
+  const accessibleFarmIds = new Set(getAccessibleFarmIds());
+  const farms = db.farms.filter(farm =>
+    farm.organizationId === currentOrganizationDetailId && accessibleFarmIds.has(farm.id)
+  );
   container.innerHTML = farms.map(farm => `
     <button type="button" onclick="openFarmSheds('${escapeHtml(farm.id)}')"
       class="p-5 rounded-2xl glass-panel border border-white/10 text-left hover:border-klein/50 transition squash-btn">
@@ -921,11 +1187,25 @@ function renderFarmCards() {
 
 function openFarmSheds(farmId) {
   const farm = db.farms.find(item => item.id === farmId);
-  if (!farm || (currentUser.role !== 'super_admin' && farm.id !== currentUser.farmId)) return;
+  if (!farm || !isFarmAdmin(currentUser, farm.id)) return;
   currentFarmDetailId = farm.id;
+  currentUser.farmId = farm.id;
+  const membership = currentUser.memberships?.find(item => item.farmId === farm.id);
+  if (currentUser.role !== 'super_admin' && currentUser.role !== 'organization_admin') {
+    currentUser.role = membership?.role === 'farm_admin' ? 'granja_admin' : membership?.role;
+    currentUser.customRoleId = membership?.customRoleId || null;
+  }
+  localStorage.setItem(`mack-control-farm:${currentUser.id}`, farm.id);
+  const contextSelect = document.getElementById('app-farm-context');
+  if (contextSelect) contextSelect.value = farm.id;
+  const adminFarmSelect = document.getElementById('admin-farm-select');
+  if (adminFarmSelect) adminFarmSelect.value = farm.id;
+  document.getElementById('app-user-role').textContent = getRoleLabel(currentUser.role, currentUser.customRoleId);
   document.getElementById('farms-grid').classList.add('hidden');
   document.getElementById('farm-detail-view').classList.remove('hidden');
   document.getElementById('farm-detail-title').textContent = farm.name;
+  document.getElementById('farm-detail-create-shed').classList.toggle('hidden', !isFarmAdmin(currentUser, farm.id));
+  document.getElementById('farm-detail-create-user').classList.toggle('hidden', !isFarmAdmin(currentUser, farm.id));
   const organization = db.organizations.find(item => item.id === farm.organizationId);
   const spreadsheetLink = document.getElementById('farm-spreadsheet-link');
   if (organization?.spreadsheetId) {
@@ -940,14 +1220,19 @@ function openFarmSheds(farmId) {
 
 function closeFarmDetail() {
   currentFarmDetailId = null;
-  document.getElementById('farm-detail-view').classList.add('hidden');
-  document.getElementById('farms-grid').classList.remove('hidden');
+  const farmDetailView = document.getElementById('farm-detail-view');
+  if (farmDetailView) farmDetailView.classList.add('hidden');
+  if (currentOrganizationDetailId) {
+    document.getElementById('organization-detail-view')?.classList.remove('hidden');
+    document.getElementById('farms-grid')?.classList.remove('hidden');
+  }
 }
 
 function renderSheds() {
   renderFarmCards();
   const sheds = db.sheds.filter(shed => shed.farmId === currentFarmDetailId);
   const grid = document.getElementById('sheds-grid');
+  if (!grid) return;
   grid.innerHTML = sheds.map(s => `
     <div class="p-5 rounded-2xl glass-panel border border-white/10 space-y-4">
       <div class="flex items-start justify-between gap-2">
@@ -979,7 +1264,7 @@ function renderSheds() {
 
 function openQrPreview(shedId) {
   const shed = db.sheds.find(item => item.id === shedId);
-  if (!shed) return;
+  if (!shed || !isFarmAdmin(currentUser, shed.farmId)) return;
   const preview = document.getElementById('qr-preview-image');
   preview.replaceChildren();
   document.getElementById('qr-preview-title').textContent = shed.name;
@@ -992,7 +1277,7 @@ async function createShed(e) {
   e.preventDefault();
   const name = document.getElementById('new-shed-name').value.trim();
   const farmId = currentFarmDetailId;
-  if (!farmId || (currentUser.role !== 'super_admin' && farmId !== currentUser.farmId)) {
+  if (!farmId || !isFarmAdmin(currentUser, farmId)) {
     showToast('Selecciona una granja administrada por tu cuenta.', 'alert');
     return;
   }
@@ -1014,7 +1299,7 @@ async function createShed(e) {
 
 async function downloadShedPDF(shedId) {
   const shed = db.sheds.find(s => s.id === shedId);
-  if (!shed || !window.jspdf) {
+  if (!shed || !isFarmAdmin(currentUser, shed.farmId) || !window.jspdf) {
     showToast('No se pudo preparar el cartel QR.', 'alert');
     return;
   }
@@ -1102,7 +1387,8 @@ function loadImageData(src) {
 
 function exportLogsExcel() {
   if (!window.XLSX) return;
-  const rows = (currentUser.role === 'super_admin' ? db.logs : db.logs.filter(l => l.farmId === currentUser.farmId))
+  const accessibleFarmIds = new Set(getAccessibleFarmIds());
+  const rows = db.logs.filter(log => accessibleFarmIds.has(log.farmId))
     .map(l => ({
       FechaHora: l.timestamp,
       Galpon: l.shedName,
@@ -1133,8 +1419,12 @@ function renderAdminPanel() {
   const isSuper = currentUser.role === 'super_admin';
   superPanel.classList.toggle('hidden', !isSuper);
 
-  const selectedFarmId = isSuper ? document.getElementById('admin-farm-select').value : currentUser.farmId;
-  const farm = db.farms.find(f => f.id === selectedFarmId) || db.farms[0];
+  const farmSelect = document.getElementById('admin-farm-select');
+  const accessibleFarms = db.farms.filter(item => getAccessibleFarmIds().includes(item.id));
+  const selectedFarmId = farmSelect?.value || currentUser.farmId;
+  const farm = accessibleFarms.find(item => item.id === selectedFarmId) || accessibleFarms[0];
+  document.getElementById('admin-scope-selector').classList.toggle('hidden', accessibleFarms.length < 2);
+  if (farm && farmSelect && farmSelect.value !== farm.id) farmSelect.value = farm.id;
 
   if (isSuper && farm) {
     const grid = document.getElementById('role-switches-grid');
@@ -1149,7 +1439,7 @@ function renderAdminPanel() {
     `).join('');
   }
 
-  const users = db.users.filter(u => u.farmId === selectedFarmId);
+  const users = farm ? db.users.filter(user => user.farmId === farm.id) : [];
   document.getElementById('users-list').innerHTML = users.map(u => `
     <article class="swipe-card p-4 rounded-xl glass-panel border border-white/10 space-y-1"
       data-user-id="${escapeHtml(u.id)}" ontouchstart="beginUserSwipe(event)"
@@ -1157,7 +1447,8 @@ function renderAdminPanel() {
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
           <p class="text-sm font-bold text-white">${escapeHtml(u.name)} ${escapeHtml(u.lastName)}</p>
-          <p class="text-xs text-blue-400">${escapeHtml(getRoleLabel(u.role))}</p>
+          <p class="text-xs text-blue-400">${escapeHtml(getRoleLabel(u.role, u.customRoleId))}</p>
+          <p class="text-[11px] text-slate-400">${u.allSheds ? 'Todos los galpones' : `${u.shedIds.length} galpón(es) asignado(s)`}</p>
           <p class="text-[11px] text-slate-400 break-all">${escapeHtml(u.email)}</p>
         </div>
         <button type="button" class="btn-outline rounded-lg p-2" aria-label="Acciones de ${escapeHtml(u.name)}"
@@ -1172,6 +1463,10 @@ function renderAdminPanel() {
     </article>
   `).join('');
   if (window.lucide) lucide.createIcons();
+}
+
+function getSelectedAdminFarmId() {
+  return document.getElementById('admin-farm-select')?.value || currentUser?.farmId || null;
 }
 
 let swipeStartX = 0;
@@ -1193,9 +1488,7 @@ function toggleUserActions(userId) {
 }
 
 async function removeFarmMember(userId) {
-  const farmId = currentUser.role === 'super_admin'
-    ? document.getElementById('admin-farm-select').value
-    : currentUser.farmId;
+  const farmId = getSelectedAdminFarmId();
   if (!window.confirm('¿Quitar este perfil de la granja? La cuenta conservará acceso a otras granjas asignadas.')) return;
   const { error } = await supabaseClient.from('farm_members').delete()
     .eq('farm_id', farmId)
@@ -1210,9 +1503,7 @@ async function removeFarmMember(userId) {
 }
 
 function editUserProfile(userId) {
-  const farmId = currentUser.role === 'super_admin'
-    ? document.getElementById('admin-farm-select').value
-    : currentUser.farmId;
+  const farmId = getSelectedAdminFarmId();
   const user = db.users.find(item => item.id === userId && item.farmId === farmId);
   const farm = db.farms.find(item => item.id === farmId);
   if (!user || !farm) {
@@ -1229,26 +1520,39 @@ function editUserProfile(userId) {
     const enabled = farm.enabledRoles[role.id] && getEnabledRoles(farm.plan)[role.id];
     return `<option value="${escapeHtml(role.id)}" ${selectedRole === role.id ? 'selected' : ''} ${enabled || selectedRole === role.id ? '' : 'disabled'}>${escapeHtml(role.label)}${enabled ? '' : ' · 🔒 Disponible con otro plan'}</option>`;
   });
-  if (currentUser.role === 'super_admin' || selectedRole === 'farm_admin') {
+  if (currentUser.role === 'super_admin' || currentUser.role === 'organization_admin' || selectedRole === 'farm_admin') {
     const adminCount = db.users.filter(item => item.farmId === farmId && item.role === 'granja_admin').length;
-    const adminAvailable = currentUser.role === 'super_admin' && (adminCount < 3 || selectedRole === 'farm_admin');
-    roleOptions.unshift(`<option value="farm_admin" ${selectedRole === 'farm_admin' ? 'selected' : ''} ${adminAvailable ? '' : 'disabled'}>Administrador de Granja${adminAvailable ? '' : ' · 🔒 Disponible para Super Admin'}</option>`);
+    const adminAvailable = (currentUser.role === 'super_admin' || currentUser.role === 'organization_admin') &&
+      (adminCount < 3 || selectedRole === 'farm_admin');
+    roleOptions.unshift(`<option value="farm_admin" ${selectedRole === 'farm_admin' ? 'selected' : ''} ${adminAvailable ? '' : 'disabled'}>Administrador de Granja${adminAvailable ? '' : ' · 🔒 Límite alcanzado'}</option>`);
   }
   document.getElementById('edit-user-role').innerHTML = roleOptions.join('');
+  const customRoleSelect = document.getElementById('edit-user-custom-role');
+  customRoleSelect.innerHTML = db.customRoles
+    .filter(role => role.organizationId === farm.organizationId)
+    .map(role => `<option value="${escapeHtml(role.id)}" ${role.id === user.customRoleId ? 'selected' : ''}>${escapeHtml(role.name)}</option>`)
+    .join('');
+  document.getElementById('edit-user-custom-role-section').classList.toggle('hidden', selectedRole !== 'personalizado');
   openModal('modal-edit-user');
+}
+
+function toggleEditCustomRole() {
+  const isCustomRole = document.getElementById('edit-user-role').value === 'personalizado';
+  document.getElementById('edit-user-custom-role-section').classList.toggle('hidden', !isCustomRole);
 }
 
 async function saveUserProfile(event) {
   event.preventDefault();
-  const farmId = currentUser.role === 'super_admin'
-    ? document.getElementById('admin-farm-select').value
-    : currentUser.farmId;
+  const farmId = getSelectedAdminFarmId();
   const userId = document.getElementById('edit-user-id').value;
   const fullName = `${document.getElementById('edit-user-name').value.trim()} ${document.getElementById('edit-user-last').value.trim()}`.trim();
   const email = document.getElementById('edit-user-email').value.trim();
   const role = document.getElementById('edit-user-role').value;
+  const customRoleId = role === 'personalizado'
+    ? document.getElementById('edit-user-custom-role').value
+    : null;
   const { data, error } = await supabaseClient.functions.invoke('manage-farm-member', {
-    body: { farmId, userId, fullName, email, role }
+    body: { farmId, userId, fullName, email, role, customRoleId }
   });
   if (error || data?.error) {
     showToast(`No se pudo actualizar el perfil: ${data?.error || error.message}`, 'alert');
@@ -1256,7 +1560,15 @@ async function saveUserProfile(event) {
   }
 
   db.users = db.users.map(user => user.id === userId && user.farmId === farmId
-    ? { ...user, name: document.getElementById('edit-user-name').value.trim(), lastName: document.getElementById('edit-user-last').value.trim(), email, role: role === 'farm_admin' ? 'granja_admin' : role }
+    ? {
+      ...user,
+      name: document.getElementById('edit-user-name').value.trim(),
+      lastName: document.getElementById('edit-user-last').value.trim(),
+      email,
+      role: role === 'farm_admin' ? 'granja_admin' : role,
+      customRoleId,
+      customRoleName: db.customRoles.find(item => item.id === customRoleId)?.name || ''
+    }
     : user);
   closeModal('modal-edit-user');
   renderAdminPanel();
@@ -1298,57 +1610,319 @@ async function applyPlan(plan) {
   showToast(`Plan ${plan.toUpperCase()} aplicado`);
 }
 
-function openNewUserModal() {
-  const farmId = currentUser.role === 'super_admin' ? document.getElementById('admin-farm-select').value : currentUser.farmId;
-  const farm = db.farms.find(f => f.id === farmId) || db.farms[0];
-  if (!farm) {
-    showToast('Selecciona una granja antes de crear perfiles.', 'alert');
+function getAssignableFarms(organizationId) {
+  const farmsInOrganization = db.farms.filter(farm => farm.organizationId === organizationId);
+  if (currentUser.role === 'super_admin' ||
+    (currentUser.organizationMemberships || []).some(item =>
+      item.organizationId === organizationId && item.role === 'organization_admin'
+    )) {
+    return farmsInOrganization;
+  }
+  const manageableIds = new Set((currentUser.memberships || [])
+    .filter(membership => membership.role === 'farm_admin')
+    .map(membership => membership.farmId));
+  return farmsInOrganization.filter(farm => manageableIds.has(farm.id));
+}
+
+function openNewUserModal(mode = 'farm-member') {
+  const selectedFarm = db.farms.find(farm => farm.id === getSelectedAdminFarmId());
+  const organizationId = currentOrganizationDetailId ||
+    db.farms.find(farm => farm.id === currentFarmDetailId)?.organizationId ||
+    selectedFarm?.organizationId ||
+    db.farms.find(farm => farm.id === currentUser.farmId)?.organizationId;
+  if (!organizationId) {
+    showToast('Abre primero el perfil de una avícola para crear usuarios.', 'alert');
     return;
   }
+  if (mode === 'organization-admin' && currentUser.role !== 'super_admin') {
+    showToast('Solo SuperAdmin puede crear administradores de avícola.', 'alert');
+    return;
+  }
+  const organization = db.organizations.find(item => item.id === organizationId);
+  const assignableFarms = getAssignableFarms(organizationId);
+  if (mode !== 'organization-admin' && !assignableFarms.length) {
+    showToast('No tienes granjas administradas disponibles para asignar.', 'alert');
+    return;
+  }
+
+  document.getElementById('new-user-organization-id').value = organizationId;
+  document.getElementById('new-user-mode').value = mode;
+  document.getElementById('new-user-title').textContent = mode === 'organization-admin'
+    ? `Crear administrador · ${organization?.name || 'Avícola'}`
+    : 'Crear perfil de usuario';
+  document.getElementById('new-user-role-section').classList.toggle('hidden', mode === 'organization-admin');
+  document.getElementById('new-user-farm-assignments').classList.toggle('hidden', mode === 'organization-admin');
+  document.getElementById('new-user-invitation-note').textContent = mode === 'organization-admin'
+    ? 'Se enviará una invitación. El administrador tendrá acceso a las granjas de esta avícola.'
+    : 'Se enviará una invitación para que la persona cree su contraseña. Puedes asignarla a varias granjas y limitar sus galpones.';
+
+  const selectedFarmId = currentFarmDetailId || selectedFarm?.id || currentUser.farmId;
+  document.getElementById('new-user-farm-assignments').innerHTML = assignableFarms.map(farm => {
+    const assignedSheds = db.sheds.filter(shed => shed.farmId === farm.id);
+    const checked = farm.id === selectedFarmId || assignableFarms.length === 1;
+    return `
+      <fieldset class="rounded-xl border border-white/10 bg-white/5 p-3 space-y-3">
+        <label class="flex items-center gap-2 text-sm font-semibold text-white">
+          <input type="checkbox" class="new-user-farm-checkbox accent-blue-500" value="${escapeHtml(farm.id)}"
+            ${checked ? 'checked' : ''} onchange="updateNewUserRoleControls()" />
+          ${escapeHtml(farm.name)}
+        </label>
+        <div class="new-user-farm-scope ${checked ? '' : 'hidden'}" data-farm-id="${escapeHtml(farm.id)}">
+          <label class="flex items-center gap-2 text-xs text-slate-300">
+            <input type="checkbox" class="new-user-all-sheds accent-blue-500" checked
+              onchange="toggleNewUserShedScope('${escapeHtml(farm.id)}', this.checked)" />
+            Permitir acceso a todos los galpones
+          </label>
+          <div class="new-user-sheds mt-2 grid sm:grid-cols-2 gap-2 ${assignedSheds.length ? '' : 'hidden'}">
+            ${assignedSheds.map(shed => `
+              <label class="flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" class="new-user-shed-checkbox accent-blue-500" value="${escapeHtml(shed.id)}"
+                  data-farm-id="${escapeHtml(farm.id)}" disabled />
+                ${escapeHtml(shed.name)}
+              </label>
+            `).join('')}
+            ${assignedSheds.length ? '' : '<span class="text-[11px] text-slate-500">Aún no hay galpones en esta granja.</span>'}
+          </div>
+        </div>
+      </fieldset>
+    `;
+  }).join('');
+
   const select = document.getElementById('new-user-role');
-  const roleOptions = ALL_ROLES.map(role => {
-    const enabled = farm.enabledRoles[role.id] && getEnabledRoles(farm.plan)[role.id];
-    return `<option value="${escapeHtml(role.id)}" ${enabled ? '' : 'disabled'}>${escapeHtml(role.label)}${enabled ? '' : ' · 🔒 Disponible con otro plan'}</option>`;
-  });
-  if (currentUser.role === 'super_admin') {
-    const adminCount = db.users.filter(user => user.farmId === farmId && user.role === 'granja_admin').length;
-    const adminSlotsAvailable = adminCount < 3;
-    roleOptions.unshift(`<option value="farm_admin" ${adminSlotsAvailable ? '' : 'disabled'}>Administrador de Granja${adminSlotsAvailable ? '' : ' · 🔒 Límite de 3 alcanzado'}</option>`);
+  const roleOptions = ALL_ROLES.map(role =>
+    `<option value="${escapeHtml(role.id)}">${escapeHtml(role.label)}</option>`
+  );
+  if (currentUser.role === 'super_admin' || currentUser.role === 'organization_admin') {
+    roleOptions.unshift('<option value="farm_admin">Administrador de Granja</option>');
   }
   select.innerHTML = roleOptions.join('');
+  select.value = 'vigilante';
+  const customRoleSelect = document.getElementById('new-user-custom-role');
+  customRoleSelect.innerHTML = db.customRoles
+    .filter(role => role.organizationId === organizationId)
+    .map(role => `<option value="${escapeHtml(role.id)}">${escapeHtml(role.name)}</option>`)
+    .join('');
+  document.getElementById('new-user-submit').textContent = mode === 'organization-admin'
+    ? 'Enviar invitación'
+    : 'Crear usuario';
+  updateNewUserRoleControls();
   openModal('modal-new-user');
+}
+
+function toggleNewUserShedScope(farmId, allSheds) {
+  document.querySelectorAll(`.new-user-shed-checkbox[data-farm-id="${CSS.escape(farmId)}"]`)
+    .forEach(input => {
+      input.disabled = allSheds;
+      input.checked = false;
+    });
+}
+
+function updateNewUserRoleControls() {
+  const roleSelect = document.getElementById('new-user-role');
+  if (!roleSelect) return;
+  const selectedFarmIds = [...document.querySelectorAll('.new-user-farm-checkbox:checked')]
+    .map(input => input.value);
+  [...roleSelect.options].forEach(option => {
+    const isFarmAdminRole = option.value === 'farm_admin';
+    const supported = isFarmAdminRole || selectedFarmIds.length > 0 && selectedFarmIds.every(farmId => {
+      const farm = db.farms.find(item => item.id === farmId);
+      return farm?.enabledRoles[option.value] && getEnabledRoles(farm.plan)[option.value];
+    });
+    option.disabled = !supported;
+  });
+  if (!roleSelect.value || roleSelect.selectedOptions[0]?.disabled) {
+    const supportedOperationalRole = [...roleSelect.options]
+      .find(option => !option.disabled && option.value !== 'farm_admin');
+    roleSelect.value = supportedOperationalRole?.value || '';
+  }
+  const role = roleSelect.value;
+  document.getElementById('new-user-custom-role-section')
+    .classList.toggle('hidden', role !== 'personalizado');
+  document.querySelectorAll('.new-user-farm-checkbox').forEach(input => {
+    const scope = document.querySelector(`.new-user-farm-scope[data-farm-id="${CSS.escape(input.value)}"]`);
+    if (scope) scope.classList.toggle('hidden', !input.checked);
+  });
+  document.getElementById('new-user-submit').disabled =
+    document.getElementById('new-user-mode').value !== 'organization-admin' &&
+    selectedFarmIds.length === 0;
+}
+
+function getCustomRoleCapabilities() {
+  return Object.entries(ROLE_ACTIONS)
+    .filter(([roleId]) => roleId !== 'personalizado')
+    .flatMap(([roleId, actions]) => actions.map((action, index) => ({
+      id: `${roleId}.${index}`,
+      label: action.label,
+      roleLabel: ALL_ROLES.find(role => role.id === roleId)?.label || roleId
+    })));
+}
+
+function openCustomRoleModal() {
+  const organizationId = currentOrganizationDetailId;
+  if (!organizationId || (currentUser.role !== 'super_admin' &&
+    !(currentUser.organizationMemberships || []).some(item =>
+      item.organizationId === organizationId && item.role === 'organization_admin'
+    ))) {
+    showToast('Solo los administradores de la avícola pueden crear roles.', 'alert');
+    return;
+  }
+  document.getElementById('custom-role-capabilities').innerHTML = getCustomRoleCapabilities().map(capability => `
+    <label class="flex items-start gap-2 rounded-lg border border-white/10 bg-white/5 p-2.5 text-xs text-slate-200">
+      <input type="checkbox" class="custom-role-capability mt-0.5 accent-blue-500" value="${escapeHtml(capability.id)}" />
+      <span><span class="block font-semibold text-white">${escapeHtml(capability.label)}</span>
+        <span class="text-[10px] text-slate-400">${escapeHtml(capability.roleLabel)}</span></span>
+    </label>
+  `).join('');
+  document.getElementById('custom-role-name').value = '';
+  openModal('modal-custom-role');
+}
+
+async function createCustomRole(event) {
+  event.preventDefault();
+  const organizationId = currentOrganizationDetailId;
+  const name = document.getElementById('custom-role-name').value.trim();
+  const capabilities = [...document.querySelectorAll('.custom-role-capability:checked')]
+    .map(input => input.value);
+  if (!capabilities.length) {
+    showToast('Selecciona al menos una acción operativa para este rol.', 'alert');
+    return;
+  }
+  const { data, error } = await supabaseClient.from('custom_roles').insert({
+    organization_id: organizationId,
+    name,
+    capabilities,
+    created_by: currentUser.id
+  }).select('id, organization_id, name, capabilities').single();
+  if (error) {
+    showToast(`No se pudo crear el rol: ${error.message}`, 'alert');
+    return;
+  }
+  db.customRoles.push({
+    id: data.id,
+    organizationId: data.organization_id,
+    name: data.name,
+    capabilities: data.capabilities || []
+  });
+  closeModal('modal-custom-role');
+  showToast(`Rol "${data.name}" creado`);
 }
 
 async function createUser(e) {
   e.preventDefault();
-  const farmId = currentUser.role === 'super_admin' ? document.getElementById('admin-farm-select').value : currentUser.farmId;
+  const organizationId = document.getElementById('new-user-organization-id').value;
+  const mode = document.getElementById('new-user-mode').value;
   const fullName = `${document.getElementById('new-user-name').value.trim()} ${document.getElementById('new-user-last').value.trim()}`.trim();
+  const role = mode === 'organization-admin'
+    ? 'organization_admin'
+    : document.getElementById('new-user-role').value;
+  const assignments = mode === 'organization-admin' ? [] :
+    [...document.querySelectorAll('.new-user-farm-checkbox:checked')].map(input => {
+      const farmId = input.value;
+      const scope = document.querySelector(`.new-user-farm-scope[data-farm-id="${CSS.escape(farmId)}"]`);
+      const allSheds = scope.querySelector('.new-user-all-sheds').checked;
+      return {
+        farmId,
+        allSheds,
+        shedIds: allSheds ? [] : [...scope.querySelectorAll('.new-user-shed-checkbox:checked')]
+          .map(shed => shed.value)
+      };
+    });
   const { data, error } = await supabaseClient.functions.invoke('invite-farm-member', {
     body: {
-      farmId,
+      organizationId,
       fullName,
       email: document.getElementById('new-user-email').value.trim(),
-      role: document.getElementById('new-user-role').value
+      role,
+      customRoleId: role === 'personalizado'
+        ? document.getElementById('new-user-custom-role').value
+        : null,
+      assignments: assignments.map(assignment => ({
+        ...assignment,
+        role,
+        customRoleId: role === 'personalizado'
+          ? document.getElementById('new-user-custom-role').value
+          : null
+      }))
     }
   });
-  if (error) {
-    showToast(`No se pudo enviar la invitación: ${error.message}. Verifica que la función segura esté desplegada y el SMTP configurado.`, 'alert');
+  if (error || data?.error) {
+    showToast(`No se pudo enviar la invitación: ${data?.error || error.message}. Verifica que la función segura esté desplegada y el SMTP configurado.`, 'alert');
     return;
   }
-  const person = formatPersonName(fullName);
-  db.users.push({
-    id: data.userId,
-    farmId,
-    name: person.name,
-    lastName: person.lastName,
-    email: data.email,
-    role: document.getElementById('new-user-role').value === 'farm_admin'
-      ? 'granja_admin'
-      : document.getElementById('new-user-role').value
-  });
+  if (role === 'organization_admin') {
+    db.organizationMembers.push({
+      organizationId,
+      userId: data.userId,
+      role: 'organization_admin',
+      name: fullName,
+      email: data.email
+    });
+    openOrganizationProfile(organizationId);
+  } else {
+    const person = formatPersonName(fullName);
+    const customRoleId = role === 'personalizado' ? document.getElementById('new-user-custom-role').value : null;
+    const customRole = db.customRoles.find(item => item.id === customRoleId);
+    assignments.forEach(assignment => {
+      db.users.push({
+        id: data.userId,
+        farmId: assignment.farmId,
+        name: person.name,
+        lastName: person.lastName,
+        email: data.email,
+        role: role === 'farm_admin' ? 'granja_admin' : role,
+        customRoleId,
+        customRoleName: customRole?.name || '',
+        allSheds: assignment.allSheds || role === 'farm_admin',
+        shedIds: assignment.shedIds
+      });
+      assignment.shedIds.forEach(shedId => db.farmMemberSheds.push({
+        farmId: assignment.farmId,
+        userId: data.userId,
+        shedId
+      }));
+    });
+    renderAdminPanel();
+  }
   closeModal('modal-new-user');
-  renderAdminPanel();
   showToast(`Invitación enviada a ${data.email}`);
+}
+
+function openNewFarmModal() {
+  if (currentUser.role !== 'super_admin' && currentUser.role !== 'organization_admin') {
+    showToast('Solo SuperAdmin o el administrador de la avícola puede crear granjas.', 'alert');
+    return;
+  }
+  if (!currentOrganizationDetailId) {
+    showToast('Abre el perfil de una avícola antes de crear una granja.', 'alert');
+    return;
+  }
+  document.getElementById('new-farm-org').value = currentOrganizationDetailId;
+  openModal('modal-new-farm');
+}
+
+async function createOrganization(event) {
+  event.preventDefault();
+  const name = document.getElementById('new-organization-name').value.trim();
+  const spreadsheetId = document.getElementById('new-organization-spreadsheet').value.trim();
+  const baseSlug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'avicola';
+  const slug = `${baseSlug}-${Math.random().toString(36).slice(2, 7)}`;
+  const { data, error } = await supabaseClient.from('organizations').insert({
+    name,
+    slug,
+    spreadsheet_id: spreadsheetId || null
+  }).select('id, name, slug, spreadsheet_id').single();
+  if (error) {
+    showToast(`No se pudo crear el perfil Avícola: ${error.message}`, 'alert');
+    return;
+  }
+  db.organizations.push({ ...data, spreadsheetId: data.spreadsheet_id });
+  closeModal('modal-new-organization');
+  document.getElementById('new-organization-name').value = '';
+  document.getElementById('new-organization-spreadsheet').value = '';
+  renderOrganizationCards();
+  openOrganizationProfile(data.id);
+  showToast('Perfil Avícola creado');
 }
 
 async function createFarm(e) {
@@ -1377,6 +1951,7 @@ async function createFarm(e) {
   document.getElementById('new-farm-name').value = '';
   document.getElementById('new-farm-city').value = '';
   populateFiltersAndSelects();
+  renderFarmCards();
   renderAdminPanel();
   showToast('Granja registrada en Supabase. La pestaña de Google Sheets requiere conectar la sincronización.');
 }
