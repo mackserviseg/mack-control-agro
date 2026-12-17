@@ -158,6 +158,9 @@
             <a href="#como-funciona" class="btn-outline px-6 py-4 rounded-xl font-semibold text-base flex items-center gap-2 squash-btn">
               Ver Flujo Operativo <i data-lucide="arrow-down-right" class="w-5 h-5"></i>
             </a>
+            <button type="button" onclick="downloadBriefPdf()" class="btn-outline px-6 py-4 rounded-xl font-semibold text-base flex items-center gap-2 squash-btn">
+              <i data-lucide="file-down" class="w-5 h-5"></i> Descargar brief PDF
+            </button>
           </div>
         </div>
 
@@ -402,6 +405,7 @@
           <ul class="space-y-2 text-slate-400 text-xs">
             <li><a href="#como-funciona" class="hover:text-white">Flujo Operativo</a></li>
             <li><a href="#planes" class="hover:text-white">Planes y Tarifas</a></li>
+            <li><button onclick="downloadBriefPdf()" class="hover:text-white">Brief de producto (PDF)</button></li>
             <li><button onclick="openLoginModal()" class="hover:text-white">Acceso Clientes</button></li>
           </ul>
         </div>
@@ -858,7 +862,7 @@
   <div id="modal-custom-role" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
     <form onsubmit="createCustomRole(event)" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
       <h3 class="font-display text-xl font-bold text-white">Crear rol operativo</h3>
-      <p class="text-xs text-slate-400">Elige únicamente las acciones operativas. La administración de usuarios, granjas y galpones sigue reservada a los administradores.</p>
+      <p class="text-xs text-slate-400">Este perfil solo permite acciones de vigilancia y seguridad. Producción, mantenimiento y sanidad quedan restringidos a sus roles correspondientes.</p>
       <label class="block text-xs text-slate-300">Nombre del rol
         <input id="custom-role-name" type="text" required minlength="2" maxlength="60" placeholder="Ej: Supervisor de bioseguridad"
           class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />

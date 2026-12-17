@@ -1414,6 +1414,256 @@ function shareWhatsApp() {
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
+function downloadBriefPdf() {
+  if (!window.jspdf) {
+    showToast('No se pudo cargar el generador del brief PDF. Recarga la página e inténtalo de nuevo.', 'alert');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageWidth = 210;
+  const pageHeight = 297;
+  const margin = 18;
+  const colors = {
+    navy: [10, 18, 32],
+    blue: [0, 71, 171],
+    red: [230, 0, 0],
+    ink: [22, 32, 48],
+    muted: [91, 104, 121],
+    paper: [247, 249, 252],
+    white: [255, 255, 255],
+    border: [220, 226, 234],
+    paleBlue: [229, 239, 251],
+    paleRed: [255, 237, 237]
+  };
+
+  function addParagraph(value, x, y, width, size, color, bold = false) {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFontSize(size);
+    doc.setTextColor(...color);
+    const lines = doc.splitTextToSize(value, width);
+    doc.text(lines, x, y);
+    return y + lines.length * (size * 0.46 + 1.1);
+  }
+
+  function addFooter(pageNumber, dark = false) {
+    const color = dark ? [174, 188, 206] : colors.muted;
+    doc.setDrawColor(...(dark ? [56, 70, 88] : colors.border));
+    doc.line(margin, 280, pageWidth - margin, 280);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...color);
+    doc.text('MACK CONTROL AGRO  ·  MACKSERVISEG SAS', margin, 287);
+    doc.text(`${pageNumber} / 4`, pageWidth - margin, 287, { align: 'right' });
+  }
+
+  function addPageHeader(section, pageNumber) {
+    doc.setFillColor(...colors.paper);
+    doc.rect(0, 0, pageWidth, pageHeight, 'F');
+    doc.setFillColor(...colors.navy);
+    doc.rect(0, 0, pageWidth, 14, 'F');
+    doc.setFillColor(...colors.red);
+    doc.rect(0, 14, pageWidth, 1.4, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...colors.white);
+    doc.text('MACK CONTROL AGRO', margin, 9.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(197, 207, 220);
+    doc.text(section.toUpperCase(), pageWidth - margin, 9.5, { align: 'right' });
+    addFooter(pageNumber);
+  }
+
+  function addFeatureCard(x, y, width, height, title, body, accent = colors.blue, dark = false) {
+    const fill = dark ? [19, 32, 49] : colors.white;
+    const line = dark ? [42, 59, 79] : colors.border;
+    doc.setFillColor(...fill);
+    doc.setDrawColor(...line);
+    doc.roundedRect(x, y, width, height, 3, 3, 'FD');
+    doc.setFillColor(...accent);
+    doc.roundedRect(x, y, 2, height, 1, 1, 'F');
+    addParagraph(title, x + 7, y + 10, width - 12, 10, dark ? colors.white : colors.ink, true);
+    addParagraph(body, x + 7, y + 18, width - 12, 8.5, dark ? [194, 205, 219] : colors.muted);
+  }
+
+  doc.setProperties({
+    title: 'Mack Control Agro | Brief de producto',
+    subject: 'Control operativo y trazabilidad para granjas avícolas',
+    author: 'Mackserviseg SAS'
+  });
+
+  doc.setFillColor(...colors.navy);
+  doc.rect(0, 0, pageWidth, pageHeight, 'F');
+  doc.setFillColor(...colors.red);
+  doc.rect(0, 0, pageWidth, 5, 'F');
+  doc.setFillColor(...colors.blue);
+  doc.roundedRect(margin, 18, 11, 11, 2, 2, 'F');
+  doc.setFillColor(...colors.red);
+  doc.circle(margin + 5.5, 23.5, 2.1, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(...colors.white);
+  doc.text('MACK CONTROL AGRO', margin + 16, 25);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(173, 190, 211);
+  doc.text('BRIEF DE PRODUCTO  ·  DICIEMBRE 2026', pageWidth - margin, 25, { align: 'right' });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(115, 165, 255);
+  doc.text('TRAZABILIDAD PRÁCTICA PARA EL SECTOR AVÍCOLA', margin, 52);
+  addParagraph('Controla cada ronda.\\nEntiende cada operación.', margin, 70, 165, 28, colors.white, true);
+  addParagraph(
+    'Una plataforma web para organizar avícolas, granjas y galpones, registrar actividad con QR y GPS, y consultar la bitácora desde cualquier lugar.',
+    margin,
+    103,
+    165,
+    11,
+    [202, 213, 227]
+  );
+
+  const coverCards = [
+    { title: 'QR por galpón', body: 'Identifica el punto de trabajo y abre el registro adecuado.' },
+    { title: 'GPS y evidencia', body: 'Ubicación, hora y fotos comprimidas en el dispositivo.' },
+    { title: 'Bitácora y Excel', body: 'Consulta los reportes y descarga la información.' }
+  ];
+  coverCards.forEach((card, index) => {
+    addFeatureCard(margin + index * 58, 137, 53, 42, card.title, card.body, index === 1 ? colors.red : colors.blue, true);
+  });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...colors.white);
+  doc.text('DEL GALPÓN A LA BITÁCORA, EN TRES PASOS', margin, 199);
+  const coverSteps = [
+    'El administrador organiza la avícola, sus granjas y galpones.',
+    'El personal ingresa con su cuenta y los permisos asignados.',
+    'Cada reporte queda disponible para consulta y exportación.'
+  ];
+  coverSteps.forEach((step, index) => {
+    const y = 214 + index * 17;
+    doc.setFillColor(...(index === 1 ? colors.red : colors.blue));
+    doc.circle(margin + 2, y - 1, 2.3, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...colors.white);
+    doc.text(`0${index + 1}`, margin + 8, y);
+    addParagraph(step, margin + 22, y, 150, 9, [205, 215, 228]);
+  });
+  addFooter(1, true);
+
+  doc.addPage();
+  addPageHeader('01 · Cómo funciona', 2);
+  addParagraph('Un flujo sencillo para el trabajo diario', margin, 37, 174, 23, colors.ink, true);
+  addParagraph('La operación se configura una vez y luego acompaña al equipo en cada recorrido.', margin, 49, 174, 10, colors.muted);
+
+  const workflow = [
+    ['01', 'Organiza el cliente', 'Crea el perfil Avícola y dentro de este registra una o varias granjas.'],
+    ['02', 'Define los puntos de control', 'Añade galpones; cada uno tiene un código QR para identificar el lugar del reporte.'],
+    ['03', 'Asigna personas y permisos', 'Invita usuarios por correo y limita su acceso a las granjas y galpones correspondientes.'],
+    ['04', 'Registra desde el teléfono', 'Entra al sistema, escanea el QR con la cámara integrada y registra la actividad con ubicación GPS.']
+  ];
+  workflow.forEach((step, index) => {
+    const y = 70 + index * 45;
+    doc.setFillColor(...colors.white);
+    doc.setDrawColor(...colors.border);
+    doc.roundedRect(margin, y, 174, 39, 3, 3, 'FD');
+    doc.setFillColor(...(index === 3 ? colors.red : colors.blue));
+    doc.circle(margin + 12, y + 12, 6, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(...colors.white);
+    doc.text(step[0], margin + 12, y + 14.5, { align: 'center' });
+    addParagraph(step[1], margin + 24, y + 11, 142, 11, colors.ink, true);
+    addParagraph(step[2], margin + 24, y + 21, 142, 9, colors.muted);
+  });
+  doc.setFillColor(...colors.paleBlue);
+  doc.roundedRect(margin, 256, 174, 14, 3, 3, 'F');
+  addParagraph('Los reportes pueden incluir observaciones y fotos; las imágenes se comprimen en el teléfono antes de subirlas (máximo 150 KB).', margin + 5, 265, 164, 8.5, colors.blue, true);
+
+  doc.addPage();
+  addPageHeader('02 · Funciones clave', 3);
+  addParagraph('Control claro, con permisos adecuados', margin, 37, 174, 23, colors.ink, true);
+  addParagraph('La plataforma reúne tareas y evidencia sin convertir el trabajo de campo en un proceso complicado.', margin, 49, 174, 10, colors.muted);
+
+  const benefits = [
+    ['Estructura por cliente', 'Avícola → granjas → galpones, en un solo espacio organizado.'],
+    ['Permisos por alcance', 'Cada cuenta ve las granjas y los galpones que tiene asignados.'],
+    ['Seguridad en roles personalizados', 'Solo pueden incluir acciones de vigilancia y seguridad.'],
+    ['QR y GPS', 'Identificación del galpón y ubicación capturada al registrar.'],
+    ['Evidencia optimizada', 'Las fotos se comprimen en el navegador para reducir almacenamiento.'],
+    ['Bitácora exportable', 'Consulta reportes y descarga datos en formato Excel.'],
+    ['Desde el navegador', 'Funciona en teléfonos y computadores sin instalación obligatoria.'],
+    ['Instalable si se desea', 'También se puede añadir a la pantalla de inicio como aplicación web.']
+  ];
+  const cardWidth = 83;
+  const cardHeight = 43;
+  benefits.forEach((benefit, index) => {
+    const column = index % 2;
+    const row = Math.floor(index / 2);
+    const x = margin + column * 91;
+    const y = 67 + row * 47;
+    addFeatureCard(x, y, cardWidth, cardHeight, benefit[0], benefit[1],
+      index === 2 || index === 3 ? colors.red : colors.blue);
+  });
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(9);
+  doc.setTextColor(...colors.muted);
+  doc.text('Una herramienta operativa: cada función responde a una tarea concreta del equipo.', margin, 263);
+
+  doc.addPage();
+  addPageHeader('03 · Planes y siguiente paso', 4);
+  addParagraph('Empieza con lo esencial. Amplía cuando lo necesites.', margin, 37, 174, 22, colors.ink, true);
+  addParagraph('Los módulos y roles disponibles dependen del plan activo de cada granja.', margin, 50, 174, 10, colors.muted);
+
+  const plans = [
+    { name: 'VIGÍA', price: '$180.000', accent: colors.blue, body: 'Rondas, seguridad física y control de puntos QR.' },
+    { name: 'OPERATIVO', price: '$350.000', accent: colors.red, body: 'Rondas y registro de labores operativas de la granja.' },
+    { name: 'INTEGRAL', price: '$580.000', accent: colors.blue, body: 'Roles ampliados para una trazabilidad más completa.' }
+  ];
+  plans.forEach((plan, index) => {
+    const x = margin + index * 59;
+    doc.setFillColor(...colors.white);
+    doc.setDrawColor(...colors.border);
+    doc.roundedRect(x, 68, 54, 91, 3, 3, 'FD');
+    doc.setFillColor(...plan.accent);
+    doc.roundedRect(x, 68, 54, 3, 1, 1, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...plan.accent);
+    doc.text(plan.name, x + 6, 82);
+    doc.setFontSize(15);
+    doc.setTextColor(...colors.ink);
+    doc.text(plan.price, x + 6, 99);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...colors.muted);
+    doc.text('COP / mes', x + 6, 106);
+    addParagraph(plan.body, x + 6, 119, 42, 8.5, colors.muted);
+  });
+
+  doc.setFillColor(...colors.navy);
+  doc.roundedRect(margin, 174, 174, 76, 4, 4, 'F');
+  doc.setFillColor(...colors.red);
+  doc.roundedRect(margin, 174, 3, 76, 1.5, 1.5, 'F');
+  addParagraph('Conoce la plataforma y organiza tu operación', margin + 10, 190, 153, 15, colors.white, true);
+  addParagraph('Empieza desde el navegador. Si lo prefieres, instala la aplicación web desde la página. Solicita información para activar el plan que se ajuste a tu operación.', margin + 10, 202, 153, 9.5, [204, 215, 229]);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(255, 255, 255);
+  doc.text('+57 310 268 4941', margin + 10, 238);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(173, 190, 211);
+  doc.text('mackserviseg.github.io/mack-control-agro', margin + 68, 238);
+  addParagraph('MACKSERVISEG SAS · Bogotá, Colombia', margin, 263, 174, 8.5, colors.muted);
+  doc.save('Mack-Control-Agro-Brief.pdf');
+  showToast('Brief de producto descargado en PDF');
+}
+
 function renderAdminPanel() {
   const superPanel = document.getElementById('superadmin-panel');
   const isSuper = currentUser.role === 'super_admin';
@@ -1748,13 +1998,12 @@ function updateNewUserRoleControls() {
 }
 
 function getCustomRoleCapabilities() {
-  return Object.entries(ROLE_ACTIONS)
-    .filter(([roleId]) => roleId !== 'personalizado')
-    .flatMap(([roleId, actions]) => actions.map((action, index) => ({
+  const roleId = 'vigilante';
+  return ROLE_ACTIONS[roleId].map((action, index) => ({
       id: `${roleId}.${index}`,
       label: action.label,
       roleLabel: ALL_ROLES.find(role => role.id === roleId)?.label || roleId
-    })));
+    }));
 }
 
 function openCustomRoleModal() {
