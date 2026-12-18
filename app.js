@@ -149,8 +149,27 @@ function canManageOrganization(organizationId, user = currentUser) {
   ));
 }
 
+function isActiveOrganization(organization) {
+  return Boolean(organization && !organization.archivedAt);
+}
+
+function hasActiveOrganizationScope(organizationId) {
+  return isActiveOrganization(db.organizations.find(item => item.id === organizationId)) ||
+    db.farms.some(farm => farm.organizationId === organizationId && isActiveFarm(farm));
+}
+
+function isActiveFarm(farm) {
+  return Boolean(farm && !farm.archivedAt);
+}
+
+function isActiveShed(shed) {
+  if (!shed || shed.archivedAt) return false;
+  return isActiveFarm(db.farms.find(item => item.id === shed.farmId));
+}
+
 function isFarmAdmin(user = currentUser, farmId = user?.farmId) {
   if (!user || !farmId) return false;
+  if (!isActiveFarm(db.farms.find(item => item.id === farmId))) return false;
   if (user.role === 'super_admin' || user.role === 'organization_admin') return true;
   return user.memberships?.some(membership =>
     membership.farmId === farmId && membership.role === 'farm_admin'
@@ -171,7 +190,7 @@ function getAccessibleFarmIds() {
 }
 
 function hasShedAccess(shed) {
-  if (!currentUser || !shed) return false;
+  if (!currentUser || !isActiveShed(shed)) return false;
   if (currentUser.role === 'super_admin' || isFarmAdmin(currentUser, shed.farmId)) return true;
   const membership = currentUser.memberships?.find(item => item.farmId === shed.farmId);
   if (!membership) return false;
@@ -506,9 +525,9 @@ async function loadAuthenticatedWorkspace(authUser) {
     { data: customRoles, error: customRolesError },
     { data: farmMemberSheds, error: farmMemberShedsError }
   ] = await Promise.all([
-    supabaseClient.from('organizations').select('id, name, slug, spreadsheet_id').order('name'),
-    supabaseClient.from('farms').select('id, organization_id, name, city, plan_tier, spreadsheet_tab, enabled_roles').order('name'),
-    supabaseClient.from('sheds').select('id, farm_id, name, qr_token').order('name'),
+    supabaseClient.from('organizations').select('id, name, slug, spreadsheet_id, archived_at').order('name'),
+    supabaseClient.from('farms').select('id, organization_id, name, city, plan_tier, spreadsheet_tab, enabled_roles, archived_at').order('name'),
+    supabaseClient.from('sheds').select('id, farm_id, name, qr_token, archived_at').order('name'),
     supabaseClient.from('reports')
       .select('id, farm_id, shed_id, action_label, report_type, notes, gps_latitude, gps_longitude, gps_accuracy_meters, reporter_name, reporter_role, created_at')
       .order('created_at', { ascending: false })
@@ -534,7 +553,8 @@ async function loadAuthenticatedWorkspace(authUser) {
 
   db.organizations = organizations.map(organization => ({
     ...organization,
-    spreadsheetId: organization.spreadsheet_id
+    spreadsheetId: organization.spreadsheet_id,
+    archivedAt: organization.archived_at
   }));
   db.organizationMembers = organizationMemberships.map(member => {
     const memberProfile = profiles.find(item => item.id === member.user_id);
@@ -558,6 +578,7 @@ async function loadAuthenticatedWorkspace(authUser) {
     name: farm.name,
     city: farm.city || '',
     spreadsheetTab: farm.spreadsheet_tab,
+    archivedAt: farm.archived_at,
     plan: farm.plan_tier,
     enabledRoles: { ...getEnabledRoles(farm.plan_tier), ...(farm.enabled_roles || {}) }
   }));
@@ -565,7 +586,8 @@ async function loadAuthenticatedWorkspace(authUser) {
     id: shed.id,
     farmId: shed.farm_id,
     name: shed.name,
-    qrToken: shed.qr_token
+    qrToken: shed.qr_token,
+    archivedAt: shed.archived_at
   }));
   db.farmMemberSheds = farmMemberSheds.map(assignment => ({
     farmId: assignment.farm_id,
@@ -917,11 +939,13 @@ function openProfile() {
 function renderProfileView() {
   if (!currentUser) return;
   const accessibleFarmIds = new Set(getAccessibleFarmIds());
-  const farms = db.farms.filter(farm => accessibleFarmIds.has(farm.id));
+  const farms = db.farms.filter(farm => accessibleFarmIds.has(farm.id) && isActiveFarm(farm));
   const organizations = db.organizations.filter(organization =>
-    currentUser.role === 'super_admin' ||
-    (currentUser.organizationMemberships || []).some(item => item.organizationId === organization.id) ||
-    farms.some(farm => farm.organizationId === organization.id)
+    isActiveOrganization(organization) && (
+      currentUser.role === 'super_admin' ||
+      (currentUser.organizationMemberships || []).some(item => item.organizationId === organization.id) ||
+      farms.some(farm => farm.organizationId === organization.id)
+    )
   );
   const accessList = document.getElementById('profile-access-list');
   accessList.innerHTML = organizations.length
@@ -963,7 +987,9 @@ function renderProfileView() {
   const selectedOrganizationId = currentUser.role === 'super_admin'
     ? organizationFilter.value
     : null;
-  const visibleUsers = db.users.filter(user => accessibleFarmIds.has(user.farmId) &&
+  const visibleUsers = db.users.filter(user =>
+    accessibleFarmIds.has(user.farmId) &&
+    isActiveFarm(db.farms.find(farm => farm.id === user.farmId)) &&
     (!selectedOrganizationId || selectedOrganizationId === 'all' ||
       db.farms.find(farm => farm.id === user.farmId)?.organizationId === selectedOrganizationId));
   const farmUserCards = visibleUsers.map(user => {
@@ -988,6 +1014,7 @@ function renderProfileView() {
   });
   const organizationAdminCards = db.organizationMembers
     .filter(member => member.role === 'organization_admin' &&
+      isActiveOrganization(db.organizations.find(item => item.id === member.organizationId)) &&
       (currentUser.role === 'super_admin' ||
         (currentUser.organizationMemberships || []).some(item => item.organizationId === member.organizationId)) &&
       (!selectedOrganizationId || selectedOrganizationId === 'all' ||
@@ -1088,7 +1115,9 @@ async function refreshWorkspace() {
 function getVisibleSheds() {
   if (!currentUser) return [];
   const farmIds = new Set(getAccessibleFarmIds());
-  return db.sheds.filter(shed => farmIds.has(shed.farmId) && hasShedAccess(shed));
+  return db.sheds.filter(shed =>
+    farmIds.has(shed.farmId) && isActiveShed(shed) && hasShedAccess(shed)
+  );
 }
 
 function escapeHtml(value = '') {
@@ -1116,7 +1145,9 @@ function populateFiltersAndSelects() {
 
   const farmSelect = document.getElementById('admin-farm-select');
   if (farmSelect) {
-    const farms = db.farms.filter(farm => getAccessibleFarmIds().includes(farm.id));
+    const farms = db.farms.filter(farm =>
+      getAccessibleFarmIds().includes(farm.id) && isActiveFarm(farm)
+    );
     farmSelect.innerHTML = farms.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}${f.city ? ` (${escapeHtml(f.city)})` : ''}</option>`).join('');
     if (currentUser.farmId && farms.some(farm => farm.id === currentUser.farmId)) {
       farmSelect.value = currentUser.farmId;
@@ -1124,9 +1155,11 @@ function populateFiltersAndSelects() {
     const organizationSelect = document.getElementById('admin-organization-select');
     if (organizationSelect) {
       const organizations = db.organizations.filter(organization =>
-        currentUser.role === 'super_admin' ||
-        (currentUser.organizationMemberships || []).some(item => item.organizationId === organization.id) ||
-        farms.some(farm => farm.organizationId === organization.id)
+        isActiveOrganization(organization) && (
+          currentUser.role === 'super_admin' ||
+          (currentUser.organizationMemberships || []).some(item => item.organizationId === organization.id) ||
+          farms.some(farm => farm.organizationId === organization.id)
+        )
       );
       organizationSelect.innerHTML = organizations.map(organization =>
         `<option value="${escapeHtml(organization.id)}">${escapeHtml(organization.name)}</option>`
@@ -1144,7 +1177,9 @@ function populateFiltersAndSelects() {
       : new Set((currentUser.organizationMemberships || [])
         .filter(membership => membership.role === 'organization_admin')
         .map(membership => membership.organizationId));
-    organizationSelect.innerHTML = db.organizations.filter(organization => organizationIds.has(organization.id))
+    organizationSelect.innerHTML = db.organizations.filter(organization =>
+      organizationIds.has(organization.id) && isActiveOrganization(organization)
+    )
       .map(organization => `<option value="${escapeHtml(organization.id)}">${escapeHtml(organization.name)}</option>`)
       .join('');
   }
@@ -1352,6 +1387,9 @@ async function submitDetailedReport(e) {
 
 async function addLog(shed, action, type, notes) {
   if (!supabaseClient) throw new Error('No hay conexión con Supabase.');
+  if (!isActiveShed(shed) || !hasShedAccess(shed)) {
+    throw new Error('Este galpón está archivado o tu cuenta ya no tiene acceso.');
+  }
   const coords = await getCurrentLocation();
   let photoPath = null;
   if (compressedReportPhoto) {
@@ -1400,7 +1438,8 @@ function renderOrganizationCards() {
     ...db.farms.filter(farm => getAccessibleFarmIds().includes(farm.id)).map(farm => farm.organizationId)
   ]);
   const organizations = db.organizations.filter(organization =>
-    currentUser?.role === 'super_admin' || accessibleOrganizationIds.has(organization.id)
+    isActiveOrganization(organization) &&
+    (currentUser?.role === 'super_admin' || accessibleOrganizationIds.has(organization.id))
   );
   const createButton = document.getElementById('create-organization-button');
   if (createButton) createButton.classList.toggle('hidden', currentUser?.role !== 'super_admin');
@@ -1410,11 +1449,11 @@ function renderOrganizationCards() {
         class="w-full p-5 text-center hover:border-klein/50 transition squash-btn">
         <span class="inline-flex rounded-lg bg-klein/20 p-2 text-blue-300"><i data-lucide="building-2" class="w-5 h-5"></i></span>
         <span class="mt-4 block font-display text-lg font-bold text-white">${escapeHtml(organization.name)}</span>
-        <span class="mt-1 block text-xs text-slate-400">Perfil Avícola · ${db.farms.filter(farm => farm.organizationId === organization.id).length} granjas</span>
+        <span class="mt-1 block text-xs text-slate-400">Perfil Avícola · ${db.farms.filter(farm => farm.organizationId === organization.id && isActiveFarm(farm)).length} granjas</span>
       </button>
       ${canManageOrganization(organization.id) ? `<div class="mt-2 flex flex-wrap justify-center gap-2 border-t border-white/10 px-4 pt-3 pb-4">
         <button type="button" onclick="editOrganization('${escapeHtml(organization.id)}')" class="btn-secondary rounded-lg px-3 py-2 text-xs">Editar</button>
-        ${currentUser.role === 'super_admin' ? `<button type="button" onclick="deleteOrganization('${escapeHtml(organization.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-red-300">Eliminar</button>` : ''}
+        ${currentUser.role === 'super_admin' ? `<button type="button" onclick="archiveOrganization('${escapeHtml(organization.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-amber-300">Archivar</button>` : ''}
       </div>` : ''}
     </article>
   `).join('');
@@ -1423,7 +1462,7 @@ function renderOrganizationCards() {
 
 function openOrganizationProfile(organizationId) {
   const organization = db.organizations.find(item => item.id === organizationId);
-  if (!organization) return;
+  if (!isActiveOrganization(organization)) return;
   const accessible = currentUser.role === 'super_admin' ||
     (currentUser.organizationMemberships || []).some(item => item.organizationId === organizationId) ||
     db.farms.some(farm => farm.organizationId === organizationId && getAccessibleFarmIds().includes(farm.id));
@@ -1501,7 +1540,8 @@ function renderFarmCards() {
   if (!container || !currentOrganizationDetailId) return;
   const accessibleFarmIds = new Set(getAccessibleFarmIds());
   const farms = db.farms.filter(farm =>
-    farm.organizationId === currentOrganizationDetailId && accessibleFarmIds.has(farm.id)
+    farm.organizationId === currentOrganizationDetailId &&
+    accessibleFarmIds.has(farm.id) && isActiveFarm(farm)
   );
   container.innerHTML = farms.map(farm => `
     <article class="rounded-2xl glass-panel border border-white/10 overflow-hidden">
@@ -1510,11 +1550,11 @@ function renderFarmCards() {
         <span class="inline-flex rounded-lg bg-klein/20 p-2 text-blue-300"><i data-lucide="warehouse" class="w-5 h-5"></i></span>
         <span class="mt-4 block font-display text-lg font-bold text-white">${escapeHtml(farm.name)}</span>
         <span class="mt-1 block text-xs text-slate-400">${escapeHtml(farm.city || 'Granja')}</span>
-        <span class="mt-3 block text-[11px] text-blue-300">${db.sheds.filter(shed => shed.farmId === farm.id).length} galpones · Ver códigos QR</span>
+        <span class="mt-3 block text-[11px] text-blue-300">${db.sheds.filter(shed => shed.farmId === farm.id && isActiveShed(shed)).length} galpones · Ver códigos QR</span>
       </button>
       ${canManageOrganization(farm.organizationId) ? `<div class="mt-2 flex flex-wrap justify-center gap-2 border-t border-white/10 px-4 pt-3 pb-4">
         <button type="button" onclick="editFarm('${escapeHtml(farm.id)}')" class="btn-secondary rounded-lg px-3 py-2 text-xs">Editar</button>
-        <button type="button" onclick="deleteFarm('${escapeHtml(farm.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-red-300">Eliminar</button>
+        <button type="button" onclick="archiveFarm('${escapeHtml(farm.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-amber-300">Archivar</button>
       </div>` : ''}
     </article>
   `).join('');
@@ -1523,7 +1563,7 @@ function renderFarmCards() {
 
 function openFarmSheds(farmId) {
   const farm = db.farms.find(item => item.id === farmId);
-  if (!farm || !isFarmAdmin(currentUser, farm.id)) return;
+  if (!isActiveFarm(farm) || !isFarmAdmin(currentUser, farm.id)) return;
   currentFarmDetailId = farm.id;
   saveNavigationState();
   currentUser.farmId = farm.id;
@@ -1561,7 +1601,9 @@ function closeFarmDetail() {
 
 function renderSheds() {
   renderFarmCards();
-  const sheds = db.sheds.filter(shed => shed.farmId === currentFarmDetailId);
+  const sheds = db.sheds.filter(shed =>
+    shed.farmId === currentFarmDetailId && isActiveShed(shed)
+  );
   const grid = document.getElementById('sheds-grid');
   if (!grid) return;
   grid.innerHTML = sheds.map(s => `
@@ -1573,7 +1615,7 @@ function renderSheds() {
         <div>
           <h3 class="font-display font-bold text-white">${escapeHtml(s.name)}</h3>
           <p class="text-[11px] text-slate-400">Código QR individual · monitoreo activo</p>
-          <button type="button" onclick="toggleEntityActions('${escapeHtml(s.id)}')" class="mt-2 text-xs text-blue-300 hover:text-white">Editar o eliminar</button>
+          <button type="button" onclick="toggleEntityActions('${escapeHtml(s.id)}')" class="mt-2 text-xs text-blue-300 hover:text-white">Editar o archivar</button>
         </div>
         <div id="qr-${escapeHtml(s.id)}" class="w-16 h-16 bg-white p-1 rounded-lg shrink-0" aria-label="Código QR de ${escapeHtml(s.name)}"></div>
       </div>
@@ -1588,7 +1630,7 @@ function renderSheds() {
       </div>
       <div class="entity-actions flex justify-end gap-2 px-4 pb-4">
         <button type="button" onclick="editShed('${escapeHtml(s.id)}')" class="btn-secondary rounded-lg px-3 py-2 text-xs">Editar</button>
-        <button type="button" onclick="deleteShed('${escapeHtml(s.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-red-300">Eliminar</button>
+        <button type="button" onclick="archiveShed('${escapeHtml(s.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-amber-300">Archivar</button>
       </div>
     </article>
   `).join('');
@@ -1626,6 +1668,9 @@ function openEntityEditModal(type, entityId) {
   };
   const entity = entities[type];
   if (!entity) return;
+  if (type === 'organization' && !isActiveOrganization(entity)) return;
+  if (type === 'farm' && !isActiveFarm(entity)) return;
+  if (type === 'shed' && !isActiveShed(entity)) return;
   if (type === 'organization' && !canManageOrganization(entity.id)) return;
   if (type === 'farm' && !canManageOrganization(entity.organizationId)) return;
   if (type === 'shed' && !isFarmAdmin(currentUser, entity.farmId)) return;
@@ -1659,6 +1704,9 @@ async function saveEntityEdit(event) {
     document.getElementById('edit-entity-name').focus();
     return;
   }
+  if (type === 'organization' && !isActiveOrganization(entity)) return;
+  if (type === 'farm' && !isActiveFarm(entity)) return;
+  if (type === 'shed' && !isActiveShed(entity)) return;
   if (type === 'organization' && !canManageOrganization(entity.id)) return;
   if (type === 'farm' && !canManageOrganization(entity.organizationId)) return;
   if (type === 'shed' && !isFarmAdmin(currentUser, entity.farmId)) return;
@@ -1718,92 +1766,102 @@ function editOrganization(organizationId) {
   openEntityEditModal('organization', organizationId);
 }
 
-async function deleteOrganization(organizationId) {
+async function archiveOrganization(organizationId) {
   if (currentUser.role !== 'super_admin') return;
   const organization = db.organizations.find(item => item.id === organizationId);
-  if (!organization || !window.confirm(
-    `¿Eliminar la avícola "${organization.name}" y su estructura de granjas, galpones y accesos? Los reportes históricos impedirán la eliminación para conservar la trazabilidad.`
+  if (!isActiveOrganization(organization) || !window.confirm(
+    `¿Archivar "${organization.name}"? Dejará de aparecer en las operaciones activas. Sus granjas, galpones y reportes históricos se conservarán.`
   )) return;
-  const { data, error } = await supabaseClient.from('organizations')
-    .delete().eq('id', organizationId).select('id').maybeSingle();
+  const { error } = await supabaseClient.rpc('archive_organization', {
+    target_organization_id: organizationId
+  });
   if (error) {
-    showToast(`No se eliminó la avícola; puede tener reportes históricos vinculados. ${error.message}`, 'alert');
+    showToast(`No se pudo archivar la avícola: ${error.message}`, 'alert');
     return;
   }
-  if (!data) {
-    showToast('No se eliminó la avícola. Verifica que tu cuenta tenga permiso para esta acción.', 'alert');
-    return;
+  const archivedAt = new Date().toISOString();
+  organization.archivedAt = archivedAt;
+  const farmIds = new Set(db.farms
+    .filter(farm => farm.organizationId === organizationId)
+    .map(farm => farm.id));
+  db.farms.forEach(farm => {
+    if (farmIds.has(farm.id)) farm.archivedAt = archivedAt;
+  });
+  db.sheds.forEach(shed => {
+    if (farmIds.has(shed.farmId)) shed.archivedAt = archivedAt;
+  });
+  if (farmIds.has(currentUser.farmId)) {
+    currentUser.farmId = db.farms.find(farm =>
+      !farmIds.has(farm.id) && isActiveFarm(farm) && getAccessibleFarmIds().includes(farm.id)
+    )?.id || null;
+    if (currentUser.farmId) localStorage.setItem(`mack-control-farm:${currentUser.id}`, currentUser.farmId);
+    else localStorage.removeItem(`mack-control-farm:${currentUser.id}`);
   }
-  const farmIds = new Set(db.farms.filter(farm => farm.organizationId === organizationId).map(farm => farm.id));
-  db.organizations = db.organizations.filter(item => item.id !== organizationId);
-  db.farms = db.farms.filter(farm => !farmIds.has(farm.id));
-  db.sheds = db.sheds.filter(shed => !farmIds.has(shed.farmId));
-  db.users = db.users.filter(user => !farmIds.has(user.farmId));
-  db.organizationMembers = db.organizationMembers.filter(member => member.organizationId !== organizationId);
   if (currentOrganizationDetailId === organizationId) closeOrganizationProfile();
   populateFiltersAndSelects();
   renderOrganizationCards();
+  renderAdminPanel();
   renderProfileView();
-  showToast('Perfil Avícola eliminado.');
+  showToast('Avícola archivada; sus reportes se conservaron.');
 }
 
 function editFarm(farmId) {
   openEntityEditModal('farm', farmId);
 }
 
-async function deleteFarm(farmId) {
+async function archiveFarm(farmId) {
   const farm = db.farms.find(item => item.id === farmId);
-  if (!farm || !canManageOrganization(farm.organizationId) || !window.confirm(
-    `¿Eliminar la granja "${farm.name}", sus galpones y accesos? Si existen reportes históricos, la base de datos bloqueará la acción para conservarlos.`
+  if (!isActiveFarm(farm) || !canManageOrganization(farm.organizationId) || !window.confirm(
+    `¿Archivar "${farm.name}"? Dejará de aparecer en las operaciones activas. Sus galpones y reportes históricos se conservarán.`
   )) return;
-  const { data, error } = await supabaseClient.from('farms')
-    .delete().eq('id', farmId).select('id').maybeSingle();
+  const { error } = await supabaseClient.rpc('archive_farm', {
+    target_farm_id: farmId
+  });
   if (error) {
-    showToast(`No se eliminó la granja; puede tener reportes históricos vinculados. ${error.message}`, 'alert');
+    showToast(`No se pudo archivar la granja: ${error.message}`, 'alert');
     return;
   }
-  if (!data) {
-    showToast('No se eliminó la granja. Verifica que la migración de permisos esté aplicada.', 'alert');
-    return;
-  }
-  db.farms = db.farms.filter(item => item.id !== farmId);
-  db.sheds = db.sheds.filter(shed => shed.farmId !== farmId);
-  db.users = db.users.filter(user => user.farmId !== farmId);
-  db.farmMemberSheds = db.farmMemberSheds.filter(item => item.farmId !== farmId);
-  if (currentUser.farmId === farmId) currentUser.farmId = getAccessibleFarmIds()[0] || null;
+  const archivedAt = new Date().toISOString();
+  farm.archivedAt = archivedAt;
+  db.sheds.forEach(shed => {
+    if (shed.farmId === farmId) shed.archivedAt = archivedAt;
+  });
   if (currentFarmDetailId === farmId) closeFarmDetail();
+  if (currentUser.farmId === farmId) {
+    currentUser.farmId = db.farms.find(item =>
+      item.id !== farmId && isActiveFarm(item) && getAccessibleFarmIds().includes(item.id)
+    )?.id || null;
+    if (currentUser.farmId) localStorage.setItem(`mack-control-farm:${currentUser.id}`, currentUser.farmId);
+    else localStorage.removeItem(`mack-control-farm:${currentUser.id}`);
+  }
   populateFiltersAndSelects();
   renderFarmCards();
   renderAdminPanel();
   renderProfileView();
-  showToast('Granja eliminada.');
+  showToast('Granja archivada; sus reportes se conservaron.');
 }
 
 function editShed(shedId) {
   openEntityEditModal('shed', shedId);
 }
 
-async function deleteShed(shedId) {
+async function archiveShed(shedId) {
   const shed = db.sheds.find(item => item.id === shedId);
-  if (!shed || !isFarmAdmin(currentUser, shed.farmId) ||
-    !window.confirm(`¿Eliminar "${shed.name}"? Si tiene reportes históricos, no se podrá borrar para conservar la trazabilidad.`)) return;
-  const { data, error } = await supabaseClient.from('sheds')
-    .delete().eq('id', shedId).select('id').maybeSingle();
+  if (!isActiveShed(shed) || !isFarmAdmin(currentUser, shed.farmId) ||
+    !window.confirm(`¿Archivar "${shed.name}"? Dejará de estar disponible para nuevos registros. Su historial se conservará.`)) return;
+  const { error } = await supabaseClient.rpc('archive_shed', {
+    target_shed_id: shedId
+  });
   if (error) {
-    showToast(`No se eliminó el galpón; puede tener reportes históricos vinculados. ${error.message}`, 'alert');
+    showToast(`No se pudo archivar el galpón: ${error.message}`, 'alert');
     return;
   }
-  if (!data) {
-    showToast('No se eliminó el galpón. Verifica que tengas permisos de administración.', 'alert');
-    return;
-  }
-  db.sheds = db.sheds.filter(item => item.id !== shedId);
-  db.farmMemberSheds = db.farmMemberSheds.filter(item => item.shedId !== shedId);
+  shed.archivedAt = new Date().toISOString();
   renderSheds();
   populateFiltersAndSelects();
   renderScanActions();
   renderProfileView();
-  showToast('Galpón eliminado.');
+  showToast('Galpón archivado; su historial se conservó.');
 }
 
 function openQrPreview(shedId) {
@@ -1960,6 +2018,7 @@ function renderAdminPanel() {
   const organizationSelect = document.getElementById('admin-organization-select');
   const accessibleFarms = db.farms.filter(item =>
     getAccessibleFarmIds().includes(item.id) &&
+    isActiveFarm(item) &&
     (!organizationSelect?.value || item.organizationId === organizationSelect.value)
   );
   const selectedFarmId = accessibleFarms.some(item => item.id === farmSelect?.value)
@@ -2118,7 +2177,7 @@ async function saveUserProfile(event) {
 
 async function toggleRoleSwitch(farmId, roleId, enabled) {
   const farm = db.farms.find(item => item.id === farmId);
-  if (!farm || !getEnabledRoles(farm.plan)[roleId]) return;
+  if (!isActiveFarm(farm) || !getEnabledRoles(farm.plan)[roleId]) return;
   const enabledRoles = { ...farm.enabledRoles, [roleId]: enabled };
   const { error } = await supabaseClient.from('farms').update({ enabled_roles: enabledRoles }).eq('id', farmId);
   if (error) {
@@ -2135,7 +2194,7 @@ async function applyPlan(plan) {
     ? document.getElementById('admin-farm-select').value
     : currentUser.farmId;
   const farm = db.farms.find(f => f.id === farmId);
-  if (!farm) {
+  if (!isActiveFarm(farm)) {
     showToast('Primero selecciona una granja de la avícola.', 'alert');
     return;
   }
@@ -2155,7 +2214,9 @@ async function applyPlan(plan) {
 }
 
 function getAssignableFarms(organizationId) {
-  const farmsInOrganization = db.farms.filter(farm => farm.organizationId === organizationId);
+  const farmsInOrganization = db.farms.filter(farm =>
+    farm.organizationId === organizationId && isActiveFarm(farm)
+  );
   if (currentUser.role === 'super_admin' ||
     (currentUser.organizationMemberships || []).some(item =>
       item.organizationId === organizationId && item.role === 'organization_admin'
@@ -2169,13 +2230,19 @@ function getAssignableFarms(organizationId) {
 }
 
 function openNewUserModal(mode = 'farm-member') {
-  const selectedFarm = db.farms.find(farm => farm.id === getSelectedAdminFarmId());
+  const selectedFarm = db.farms.find(farm =>
+    farm.id === getSelectedAdminFarmId() && isActiveFarm(farm)
+  );
   const organizationId = currentOrganizationDetailId ||
     db.farms.find(farm => farm.id === currentFarmDetailId)?.organizationId ||
     selectedFarm?.organizationId ||
     db.farms.find(farm => farm.id === currentUser.farmId)?.organizationId;
   if (!organizationId) {
     showToast('Abre primero el perfil de una avícola para crear usuarios.', 'alert');
+    return;
+  }
+  if (!hasActiveOrganizationScope(organizationId)) {
+    showToast('Esta avícola está archivada y no admite nuevos usuarios.', 'alert');
     return;
   }
   if (mode === 'organization-admin' && currentUser.role !== 'super_admin') {
@@ -2202,7 +2269,7 @@ function openNewUserModal(mode = 'farm-member') {
 
   const selectedFarmId = currentFarmDetailId || selectedFarm?.id || currentUser.farmId;
   document.getElementById('new-user-farm-assignments').innerHTML = assignableFarms.map(farm => {
-    const assignedSheds = db.sheds.filter(shed => shed.farmId === farm.id);
+    const assignedSheds = db.sheds.filter(shed => shed.farmId === farm.id && isActiveShed(shed));
     const checked = farm.id === selectedFarmId || assignableFarms.length === 1;
     return `
       <fieldset class="rounded-xl border border-white/10 bg-white/5 p-3 space-y-3">
@@ -2355,6 +2422,10 @@ async function createUser(e) {
   const organizationId = document.getElementById('new-user-organization-id').value;
   const mode = document.getElementById('new-user-mode').value;
   const fullName = `${document.getElementById('new-user-name').value.trim()} ${document.getElementById('new-user-last').value.trim()}`.trim();
+  if (!hasActiveOrganizationScope(organizationId)) {
+    showToast('Esta avícola está archivada; no se pueden crear usuarios nuevos.', 'alert');
+    return;
+  }
   const role = mode === 'organization-admin'
     ? 'organization_admin'
     : document.getElementById('new-user-role').value;
@@ -2370,6 +2441,16 @@ async function createUser(e) {
           .map(shed => shed.value)
       };
     });
+  if (mode !== 'organization-admin' && (!assignments.length || assignments.some(assignment => {
+    const farm = db.farms.find(item => item.id === assignment.farmId);
+    return !isActiveFarm(farm) || assignment.shedIds.some(shedId => {
+      const shed = db.sheds.find(item => item.id === shedId);
+      return !isActiveShed(shed) || shed.farmId !== assignment.farmId;
+    });
+  }))) {
+    showToast('Actualiza las asignaciones: solo puedes invitar usuarios a granjas y galpones activos.', 'alert');
+    return;
+  }
   const { data, error } = await supabaseClient.functions.invoke('invite-farm-member', {
     body: {
       organizationId,
@@ -2439,6 +2520,10 @@ function openNewFarmModal() {
     showToast('Abre el perfil de una avícola antes de crear una granja.', 'alert');
     return;
   }
+  if (!isActiveOrganization(db.organizations.find(item => item.id === currentOrganizationDetailId))) {
+    showToast('Esta avícola está archivada y no admite nuevas granjas.', 'alert');
+    return;
+  }
   document.getElementById('new-farm-org').value = currentOrganizationDetailId;
   openModal('modal-new-farm');
 }
@@ -2470,8 +2555,13 @@ async function createOrganization(event) {
 
 async function createFarm(e) {
   e.preventDefault();
+  const organizationId = document.getElementById('new-farm-org').value;
+  if (!isActiveOrganization(db.organizations.find(item => item.id === organizationId))) {
+    showToast('Selecciona una avícola activa para crear la granja.', 'alert');
+    return;
+  }
   const { data, error } = await supabaseClient.from('farms').insert({
-    organization_id: document.getElementById('new-farm-org').value,
+    organization_id: organizationId,
     name: document.getElementById('new-farm-name').value.trim(),
     city: document.getElementById('new-farm-city').value.trim(),
     plan_tier: 'starter',
@@ -2487,6 +2577,7 @@ async function createFarm(e) {
     name: data.name,
     city: data.city || '',
     spreadsheetTab: data.spreadsheet_tab,
+    archivedAt: data.archived_at,
     plan: data.plan_tier,
     enabledRoles: { ...getEnabledRoles(data.plan_tier), ...(data.enabled_roles || {}) }
   });
