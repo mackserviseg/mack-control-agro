@@ -37,16 +37,22 @@
     };
   </script>
 
-  <!-- Librerías funcionales (QRCode, jsPDF, SheetJS Excel, Lucide Icons) -->
+  <!-- Librerías funcionales (QRCode, jsPDF y Lucide Icons) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="bg-obsidian text-slate-100 antialiased selection:bg-ducati selection:text-white overflow-x-hidden">
+  <div id="app-loading-screen" class="fixed inset-0 z-[200] flex items-center justify-center bg-[#0B0E14]" role="status" aria-live="polite">
+    <div class="flex flex-col items-center gap-4">
+      <img src="img/Favicon.png" alt="" class="h-16 w-16 animate-pulse object-contain" />
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <span class="text-sm text-slate-300">Cargando Mack Control Agro…</span>
+    </div>
+  </div>
 
   <!-- TOAST & SNACKBAR -->
   <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
@@ -386,16 +392,12 @@
 
     <!-- FOOTER -->
     <footer class="border-t border-white/10 bg-obsidian/90 py-12 px-4 sm:px-6 lg:px-8">
-      <div class="max-w-7xl mx-auto grid md:grid-cols-3 gap-8 text-sm">
+      <div class="max-w-7xl mx-auto grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
         <div class="space-y-3">
-          <div class="flex items-center gap-3">
-            <img src="img/Favicon.png" alt="" class="w-8 h-8 object-contain shrink-0" />
-            <img src="img/Logotipo_Nombre_sin_fondo.png" alt="Mackserviseg SAS"
-                 class="h-8 w-auto max-w-[180px] object-contain" />
-          </div>
-          <p class="text-slate-400 text-xs leading-relaxed">Ingeniería en seguridad electrónica, sistemas CCTV/IP, control de accesos y desarrollo de software de trazabilidad operativa para el sector agroindustrial en Colombia.</p>
-          <p class="text-slate-400 text-xs">Dirección: Cl. 75 No. 27 B 20, Bogotá, D. C.</p>
-          <p class="text-slate-400 text-xs">Línea Comercial: +57 310 268 4941</p>
+          <img src="img/logo-mackserviseg.png" alt="Mackserviseg SAS" class="h-12 w-auto max-w-[220px] object-contain object-left" />
+          <p class="text-slate-400 text-xs leading-relaxed">Soluciones de seguridad electrónica y control operativo para el sector agroindustrial.</p>
+          <p class="text-slate-400 text-xs leading-relaxed">Calle 75 N.º 27B - 20,<br />Barrios Unidos, Bogotá, D. C.</p>
+          <a class="text-xs text-slate-300 hover:text-white" href="tel:+573102684941">Línea comercial: +57 310 268 4941</a>
         </div>
         <div class="space-y-2">
           <h4 class="font-semibold text-white mb-3">Plataforma</h4>
@@ -406,17 +408,34 @@
           </ul>
         </div>
         <div class="space-y-2">
-          <h4 class="font-semibold text-white mb-3">Soluciones</h4>
+          <h4 class="font-semibold text-white mb-3">Acerca de</h4>
           <ul class="space-y-2 text-slate-400 text-xs">
-            <li>Control de Rondas QR</li>
-            <li>Bioseguridad Avícola</li>
-            <li>CCTV IP y Seguridad Perimetral</li>
+            <li><a href="#como-funciona" class="hover:text-white">Quiénes somos y qué hacemos</a></li>
+            <li>Cómo usar tu cuenta de forma segura</li>
+            <li>Cómo cuidamos tu privacidad</li>
+            <li>Accesibilidad</li>
+          </ul>
+        </div>
+        <div class="space-y-2">
+          <h4 class="font-semibold text-white mb-3">Información</h4>
+          <ul class="space-y-2 text-slate-400 text-xs">
+            <li>Términos y condiciones</li>
+            <li>Horarios de atención: consulta disponibilidad por teléfono</li>
+            <li>Relación con inversionistas</li>
           </ul>
         </div>
       </div>
-      <div class="max-w-7xl mx-auto mt-10 pt-6 border-t border-white/5 flex flex-col sm:flex-row justify-between items-center text-xs text-slate-500 gap-2">
+      <div class="max-w-7xl mx-auto mt-8 pt-6 border-t border-white/5 flex flex-col sm:flex-row justify-between items-center text-xs text-slate-500 gap-4">
         <span>© 2026 MACKSERVISEG SAS. Todos los derechos reservados.</span>
-        <span>MACK CONTROL AGRO • Una Solución Integral</span>
+        <div class="flex items-center gap-4">
+          <span>MACK CONTROL AGRO • Una Solución Integral</span>
+          <a href="https://www.facebook.com/groups/1884910058421189/user/61562045192323/" target="_blank" rel="noopener noreferrer" aria-label="Mackserviseg en Facebook" class="text-slate-400 hover:text-white">
+            <span class="font-display text-lg font-bold" aria-hidden="true">f</span>
+          </a>
+          <a href="https://www.tiktok.com/@mackserviseg?_r=1&_t=ZS-9CJyKLZ6eGc" target="_blank" rel="noopener noreferrer" aria-label="Mackserviseg en TikTok" class="text-slate-400 hover:text-white">
+            <i data-lucide="music-2" class="h-5 w-5"></i>
+          </a>
+        </div>
       </div>
     </footer>
   </div>
@@ -432,18 +451,12 @@
           <div class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center p-1 shrink-0 overflow-hidden">
             <img src="img/logo-mackserviseg.png" alt="Logo Mackserviseg" class="w-full h-full object-contain" onerror="this.outerHTML='<span class=\'font-display font-bold text-ducati\'>M</span>'" />
           </div>
-          <button type="button" onclick="openProfile()" class="min-w-0 text-left truncate rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-klein">
+          <div class="min-w-0 text-left truncate">
             <p id="app-user-name" class="text-sm font-bold text-white truncate">Usuario</p>
-            <p id="app-user-role" class="text-[11px] text-blue-400 font-medium truncate">Ver perfil</p>
-          </button>
+            <p id="app-user-role" class="text-[11px] text-blue-400 font-medium truncate"></p>
+          </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <label class="sr-only" for="app-farm-context">Granja activa</label>
-          <select id="app-farm-context" onchange="changeActiveFarm(this.value)"
-            class="hidden max-w-36 sm:max-w-56 bg-obsidian border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white"></select>
-          <button type="button" onclick="openProfile()" class="btn-outline rounded-xl p-2.5" aria-label="Abrir perfil">
-            <i data-lucide="user-round" class="w-4 h-4"></i>
-          </button>
           <button onclick="logout()" class="btn-outline px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 squash-btn">
             <i data-lucide="log-out" class="w-4 h-4"></i> Salir
           </button>
@@ -460,9 +473,6 @@
             <p class="text-xs text-slate-400">Registro cronológico de rondas y novedades por galpón</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button onclick="exportLogsExcel()" class="btn-secondary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 squash-btn">
-              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Excel
-            </button>
             <button onclick="shareWhatsApp()" class="px-4 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-600/30 transition squash-btn">
               <i data-lucide="message-circle" class="w-4 h-4"></i> WhatsApp
             </button>
@@ -505,6 +515,7 @@
           <div id="scanned-shed-card" class="hidden rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
             <p class="text-[11px] uppercase tracking-wide text-emerald-300">Galpón identificado</p>
             <p id="scanned-shed-name" class="mt-1 text-lg font-bold text-white"></p>
+            <p id="scanned-farm-name" class="mt-1 text-xs text-emerald-100"></p>
           </div>
           <label for="scan-shed-select" class="block text-xs font-semibold text-slate-300">Seleccionar manualmente si no puede escanear:</label>
           <select id="scan-shed-select" onchange="selectShedManually()" class="w-full bg-obsidian border border-white/15 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-klein"></select>
@@ -514,7 +525,7 @@
 
       <!-- TAB: GALPONES -->
       <section id="tab-sheds" class="hidden space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div id="organizations-heading" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="font-display text-2xl font-bold text-white">Avícolas y granjas</h2>
             <p class="text-xs text-slate-400">Cada cliente organiza sus granjas, galpones, usuarios y permisos</p>
@@ -526,12 +537,13 @@
         </div>
         <div id="organizations-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
         <section id="organization-detail-view" class="hidden space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="min-w-0">
-              <button type="button" onclick="closeOrganizationProfile()" class="text-xs text-blue-300 hover:text-white">← Todas las avícolas</button>
-              <h3 id="organization-detail-title" class="mt-2 font-display text-2xl font-bold text-white truncate"></h3>
-            </div>
-            <div class="flex flex-wrap gap-2">
+          <header class="space-y-4">
+            <button type="button" onclick="closeOrganizationProfile()" class="btn-outline inline-flex rounded-xl p-2.5"
+              aria-label="Volver a todas las avícolas" title="Volver a todas las avícolas">
+              <i data-lucide="arrow-left" class="w-5 h-5"></i>
+            </button>
+            <h3 id="organization-detail-title" class="text-center font-display text-2xl font-bold text-white truncate"></h3>
+            <div class="flex flex-wrap justify-center gap-2 border-t border-white/10 pt-4">
               <button id="organization-create-admin-button" onclick="openNewUserModal('organization-admin')"
                 class="hidden btn-outline px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
                 <i data-lucide="user-plus" class="w-4 h-4"></i> Crear administrador
@@ -549,47 +561,56 @@
                 <i data-lucide="plus" class="w-4 h-4"></i> Crear granja
               </button>
             </div>
+          </header>
+
+          <div id="organization-spreadsheet-section" class="hidden flex-col gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="text-sm font-semibold text-white">Excel de esta avícola</p>
+              <p class="mt-1 text-xs text-slate-400">Cada granja tiene su propia hoja dentro del archivo.</p>
+            </div>
+            <a id="organization-spreadsheet-link" href="#" target="_blank" rel="noopener noreferrer"
+              class="btn-secondary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Abrir Excel
+            </a>
           </div>
 
-          <section class="space-y-3">
-            <div>
-              <h4 class="font-display text-lg font-bold text-white">Administradores de la avícola</h4>
-              <p class="text-xs text-slate-400">Accesos vinculados directamente a este cliente</p>
-            </div>
-            <div id="organization-admin-list" class="grid sm:grid-cols-2 gap-3"></div>
-          </section>
-
-          <section class="space-y-3">
-            <div>
-              <h4 class="font-display text-lg font-bold text-white">Granjas</h4>
-              <p class="text-xs text-slate-400">Abre una granja para administrar galpones, QR y personal</p>
-            </div>
-            <div id="farms-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-          </section>
-
-          <section id="farm-detail-view" class="hidden space-y-5">
-            <div class="flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <button type="button" onclick="closeFarmDetail()" class="text-xs text-blue-300 hover:text-white">← Volver a la avícola</button>
-                <h3 id="farm-detail-title" class="mt-2 font-display text-xl font-bold text-white truncate"></h3>
+          <div id="organization-content" class="space-y-6">
+            <section class="space-y-3">
+              <div>
+                <h4 class="font-display text-lg font-bold text-white">Administradores de la avícola</h4>
+                <p class="text-xs text-slate-400">Accesos vinculados directamente a este cliente</p>
               </div>
-              <div class="flex flex-wrap gap-2 justify-end">
-                <a id="farm-spreadsheet-link" href="#" target="_blank" rel="noopener noreferrer"
-                  class="hidden btn-outline px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
-                  <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Abrir Excel
-                </a>
-                <button id="farm-detail-create-user" onclick="openNewUserModal('farm-member')"
-                  class="hidden btn-secondary px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
-                  <i data-lucide="user-plus" class="w-4 h-4"></i> Crear usuario
-                </button>
-                <button id="farm-detail-create-shed" onclick="openModal('modal-new-shed')"
-                  class="hidden btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn shrink-0">
-                  <i data-lucide="plus" class="w-4 h-4"></i> Nuevo galpón
-                </button>
+              <div id="organization-admin-list" class="grid sm:grid-cols-2 gap-3"></div>
+            </section>
+            <section class="space-y-3">
+              <div>
+                <h4 class="font-display text-lg font-bold text-white">Granjas</h4>
+                <p class="text-xs text-slate-400">Abre una granja para administrar galpones, QR y personal</p>
               </div>
+              <div id="farms-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </section>
+          </div>
+
+        </section>
+        <section id="farm-detail-view" class="hidden space-y-5">
+          <header class="space-y-4">
+            <button type="button" onclick="closeFarmDetail()" class="btn-outline inline-flex rounded-xl p-2.5"
+              aria-label="Volver a la avícola" title="Volver a la avícola">
+              <i data-lucide="arrow-left" class="w-5 h-5"></i>
+            </button>
+            <h3 id="farm-detail-title" class="text-center font-display text-2xl font-bold text-white truncate"></h3>
+            <div class="flex flex-wrap justify-center gap-2 border-t border-white/10 pt-4">
+              <button id="farm-detail-create-user" onclick="openNewUserModal('farm-member')"
+                class="hidden btn-secondary px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
+                <i data-lucide="user-plus" class="w-4 h-4"></i> Crear usuario
+              </button>
+              <button id="farm-detail-create-shed" onclick="openModal('modal-new-shed')"
+                class="hidden btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn">
+                <i data-lucide="plus" class="w-4 h-4"></i> Nuevo galpón
+              </button>
             </div>
-            <div id="sheds-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-          </section>
+          </header>
+          <div id="sheds-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
         </section>
       </section>
 
@@ -598,49 +619,83 @@
         <div id="superadmin-panel" class="hidden space-y-4 p-5 rounded-2xl glass-panel border border-klein/40">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 class="font-display text-xl font-bold text-white">Control Maestro Mackserviseg</h2>
-              <p class="text-xs text-slate-400">Plan y Switches de Roles por Granja</p>
+              <h2 class="font-display text-xl font-bold text-white">Administrador de suscripción y planes</h2>
+              <p class="text-xs text-slate-400">Elige una avícola y administra el plan de sus granjas.</p>
             </div>
           </div>
 
-          <div class="space-y-2 pt-2">
-            <p class="text-xs text-slate-300 font-semibold">Plan Contratado para esta Granja (Actualiza switches automáticamente):</p>
+          <div class="space-y-2">
+            <label for="admin-organization-select" class="block text-xs font-semibold text-slate-300">Perfil Avícola:</label>
+            <select id="admin-organization-select" onchange="renderAdminPanel()" class="w-full sm:w-96 bg-obsidian border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white"></select>
+          </div>
+          <div id="admin-plan-controls" class="space-y-2 pt-2">
+            <p class="text-xs text-slate-300 font-semibold">Plan de la granja seleccionada:</p>
             <div class="flex flex-wrap gap-2">
-              <button onclick="applyPlan('vigia')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Vigía (Solo Ronda)</button>
-              <button onclick="applyPlan('operativo')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Operativo</button>
-              <button onclick="applyPlan('integral')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Integral Full</button>
+              <button type="button" onclick="applyPlan('vigia')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Vigía (Solo Ronda)</button>
+              <button type="button" onclick="applyPlan('operativo')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Operativo</button>
+              <button type="button" onclick="applyPlan('integral')" class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-xs font-semibold hover:bg-klein/30 transition">Integral Full</button>
             </div>
           </div>
 
           <div id="admin-scope-selector" class="space-y-2">
-            <label for="admin-farm-select" class="block text-xs font-semibold text-slate-300">Granja seleccionada:</label>
+            <label for="admin-farm-select" class="block text-xs font-semibold text-slate-300">Granja:</label>
             <select id="admin-farm-select" onchange="renderAdminPanel()" class="w-full sm:w-96 bg-obsidian border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white"></select>
           </div>
 
           <div class="pt-3 space-y-2">
             <p class="text-xs text-slate-300 font-semibold">Interruptores de roles habilitados para el dueño de esta granja:</p>
             <div id="role-switches-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            <p id="admin-no-farms" class="hidden text-xs text-slate-400">Esta avícola aún no tiene granjas. Crea una desde Galpones para asignar un plan.</p>
           </div>
         </div>
 
-        <div class="space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 class="font-display text-xl font-bold text-white">Personal de la Granja</h3>
-              <p class="text-xs text-slate-400">Usuarios activos según los roles habilitados</p>
-            </div>
-            <button onclick="openNewUserModal()" class="btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 squash-btn">
-              <i data-lucide="user-plus" class="w-4 h-4"></i> Crear Perfil
-            </button>
-          </div>
-          <div id="users-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </section>
+
+      <section id="tab-profile" class="hidden space-y-5">
+        <div>
+          <h2 class="font-display text-2xl font-bold text-white">Mi perfil</h2>
+          <p class="text-xs text-slate-400">Tu cuenta, tus accesos y preferencias.</p>
         </div>
+        <div class="rounded-2xl glass-panel border border-white/10 p-4 space-y-3">
+          <div>
+            <p id="profile-name" class="text-lg font-bold text-white"></p>
+            <p id="profile-email" class="text-sm text-slate-300"></p>
+            <p id="profile-role" class="text-xs text-blue-300"></p>
+          </div>
+          <form onsubmit="saveOwnProfile(event)" class="flex flex-col sm:flex-row gap-2">
+            <label class="sr-only" for="profile-name-input">Nombre y apellido</label>
+            <input id="profile-name-input" type="text" required maxlength="120" placeholder="Nombre y apellido"
+              class="min-w-0 flex-1 bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+            <button type="submit" class="btn-outline rounded-xl px-4 py-2.5 text-sm">Guardar nombre</button>
+          </form>
+        </div>
+        <div class="rounded-2xl glass-panel border border-white/10 p-4 space-y-3">
+          <h3 class="font-semibold text-white">Tema de la aplicación</h3>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="app-theme-option btn-outline rounded-xl px-4 py-2 text-sm" data-app-theme="negro">Negro</button>
+            <button type="button" class="app-theme-option btn-outline rounded-xl px-4 py-2 text-sm" data-app-theme="blanco">Blanco</button>
+            <button type="button" class="app-theme-option btn-outline rounded-xl px-4 py-2 text-sm" data-app-theme="sky">Sky Blue</button>
+          </div>
+        </div>
+        <div id="profile-access-section" class="space-y-3">
+          <h3 class="font-display text-lg font-bold text-white">Mis avícolas, granjas y galpones</h3>
+          <div id="profile-access-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+        <div id="profile-users-section" class="hidden space-y-3">
+          <h3 class="font-display text-lg font-bold text-white">Usuarios y accesos</h3>
+          <label id="profile-users-filter-wrap" class="hidden block text-xs text-slate-300">
+            Filtrar por avícola
+            <select id="profile-users-organization-filter" onchange="renderProfileView()" class="mt-1 w-full sm:w-96 bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white"></select>
+          </label>
+          <div id="profile-users-list" class="grid sm:grid-cols-2 gap-3"></div>
+        </div>
+        <button type="button" onclick="logout()" class="btn-outline rounded-xl px-4 py-3 text-sm font-semibold text-red-300">Cerrar sesión</button>
       </section>
     </main>
 
     <!-- Bottom Tab Bar -->
     <nav class="fixed bottom-0 inset-x-0 z-40 glass-nav border-t border-white/10">
-      <div id="app-tab-bar" class="max-w-lg mx-auto grid grid-cols-4 h-16">
+      <div id="app-tab-bar" class="max-w-2xl mx-auto grid grid-cols-5 h-16">
         <button onclick="switchTab('logs')" data-tab="logs" class="tab-btn active flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
           <i data-lucide="clipboard-list" class="w-5 h-5"></i>
           <span>Bitácora</span>
@@ -656,6 +711,10 @@
         <button onclick="switchTab('admin')" data-tab="admin" id="nav-tab-admin" class="tab-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
           <i data-lucide="sliders" class="w-5 h-5"></i>
           <span>Roles / Red</span>
+        </button>
+        <button onclick="switchTab('profile')" data-tab="profile" class="tab-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
+          <i data-lucide="user-round" class="w-5 h-5"></i>
+          <span>Perfil</span>
         </button>
       </div>
     </nav>
@@ -694,26 +753,21 @@
         <button type="submit" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm squash-btn">Entrar al Sistema</button>
       </form>
 
-      <button type="button" onclick="requestPasswordReset()" class="w-full text-center text-xs text-blue-300 hover:text-white">Primera vez o olvidé mi contraseña: crear/restablecer clave</button>
-    </div>
-  </div>
-
-  <div id="modal-profile" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-    <div class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4 shadow-2xl">
-      <div class="flex items-start justify-between">
-        <div>
-          <span class="text-[11px] uppercase tracking-widest text-blue-400 font-semibold">Cuenta Mack Control Agro</span>
-          <h3 class="font-display text-2xl font-bold text-white">Mi perfil</h3>
+      <div id="auth-help-buttons" class="grid grid-cols-2 gap-2 border-t border-white/10 pt-4">
+        <button type="button" onclick="showAuthHelp('activate')" class="btn-outline rounded-xl px-3 py-3 text-xs font-semibold">Activar primer ingreso</button>
+        <button type="button" onclick="showAuthHelp('recover')" class="btn-outline rounded-xl px-3 py-3 text-xs font-semibold">Olvidé mi contraseña</button>
+      </div>
+      <form id="auth-help-form" onsubmit="requestPasswordReset(event)" class="hidden space-y-3">
+        <h4 id="auth-help-title" class="font-semibold text-white"></h4>
+        <p id="auth-help-description" class="text-xs text-slate-400"></p>
+        <label for="auth-help-email" class="block text-xs text-slate-300">Correo de tu cuenta</label>
+        <input id="auth-help-email" type="email" required autocomplete="email" placeholder="correo@ejemplo.com"
+          oninput="updateAuthHelpButton()" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+        <div class="flex gap-2">
+          <button type="button" onclick="hideAuthHelp()" class="btn-outline flex-1 rounded-xl px-3 py-2.5 text-sm">Volver</button>
+          <button id="auth-help-submit" type="submit" disabled class="btn-primary flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">Enviar enlace</button>
         </div>
-        <button onclick="closeModal('modal-profile')" class="p-1.5 rounded-lg text-slate-400 hover:bg-white/10" aria-label="Cerrar perfil"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <div class="rounded-xl bg-white/5 p-4 space-y-1">
-        <p id="profile-name" class="text-lg font-bold text-white"></p>
-        <p id="profile-email" class="text-sm text-slate-300"></p>
-        <p id="profile-role" class="text-xs text-blue-300"></p>
-      </div>
-      <button type="button" onclick="requestPasswordReset()" class="btn-secondary w-full rounded-xl px-4 py-3 text-sm font-semibold">Enviar enlace para cambiar contraseña</button>
-      <button type="button" onclick="closeModal('modal-profile')" class="btn-outline w-full rounded-xl px-4 py-2 text-sm">Cerrar</button>
+      </form>
     </div>
   </div>
 
@@ -797,6 +851,7 @@
     <form onsubmit="saveUserProfile(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
       <h3 class="font-display text-xl font-bold text-white">Modificar perfil</h3>
       <input id="edit-user-id" type="hidden" />
+      <input id="edit-user-farm-id" type="hidden" />
       <div class="grid grid-cols-2 gap-3">
         <label class="block text-xs text-slate-300">Nombre
           <input id="edit-user-name" type="text" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
@@ -817,6 +872,31 @@
       <p class="text-[11px] text-slate-400">Los roles con candado dependen del plan activo de la granja.</p>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('modal-edit-user')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
+        <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-edit-entity" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <form onsubmit="saveEntityEdit(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-[11px] uppercase tracking-widest text-blue-300 font-semibold">Editar información</p>
+          <h3 id="edit-entity-title" class="mt-1 font-display text-xl font-bold text-white"></h3>
+        </div>
+        <button type="button" onclick="closeModal('modal-edit-entity')" class="btn-outline rounded-lg p-2" aria-label="Cerrar formulario">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <input id="edit-entity-type" type="hidden" />
+      <input id="edit-entity-id" type="hidden" />
+      <label class="block text-xs text-slate-300" for="edit-entity-name">
+        Nombre
+        <input id="edit-entity-name" type="text" required maxlength="100" autocomplete="off"
+          class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('modal-edit-entity')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
         <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Guardar cambios</button>
       </div>
     </form>
