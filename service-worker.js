@@ -1,9 +1,20 @@
-const CACHE_NAME = 'mack-control-agro-shell-v18';
+const CACHE_NAME = 'mack-control-agro-shell-v21';
 const APP_SHELL = [
   './',
   './index.html',
+  './accesibilidad.html',
+  './acerca.html',
+  './activar.html',
+  './contacto.html',
+  './inversionistas.html',
+  './privacidad.html',
+  './seguridad.html',
+  './terminos.html',
   './styles.css',
+  './pages.css',
   './app.js',
+  './pricing.js',
+  './layout-pages.js',
   './supabase-config.js',
   './manifest.webmanifest',
   './img/Favicon.png',
@@ -43,11 +54,13 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(event.request)
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put('./index.html', copy));
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+          }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(event.request).then(cached => cached || caches.match('./index.html')))
     );
     return;
   }

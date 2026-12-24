@@ -32,7 +32,7 @@ const ROLE_ACTIONS = {
     { label: 'Cierre y aseguramiento de galpón', type: 'ok', quick: true, icon: 'lock' }
   ],
   galponero: [
-    { label: 'Suministro de alimento / concentrado', type: 'ok', quick: true, icon: 'package' },
+    { label: 'Suministro de alimento / concentrado', type: 'ok', quick: false, icon: 'package' },
     { label: 'Retiro y conteo de mortalidad', type: 'alert', quick: false, icon: 'clipboard-list' },
     { label: 'Alistamiento / preparación de galpón', type: 'ok', quick: true, icon: 'sparkles' }
   ],
@@ -71,7 +71,12 @@ let db = {
   users: [],
   farmMemberSheds: [],
   sheds: [],
-  logs: []
+  logs: [],
+  inventoryItems: [],
+  inventoryMovements: [],
+  flockCycles: [],
+  flockEvents: [],
+  featureMigrationStatus: { quota: false, geofence: false, inventory: false, reportData: false, flock: false }
 };
 let currentUser = null;
 let pendingReportAction = null;
@@ -79,9 +84,19 @@ let deferredInstallPrompt = null;
 let compressedReportPhoto = null;
 let reportPhotoPreviewUrl = null;
 let activeQrScanner = null;
+let activeBarcodeScanner = null;
 let currentFarmDetailId = null;
 let currentOrganizationDetailId = null;
 let activeScanActions = [];
+let scanEntryMethod = 'qr';
+let currentShedDetailId = null;
+let metricsRows = [];
+let metricsInventoryRows = [];
+let metricsFlockRows = [];
+let metricsLowStockCount = null;
+let metricsRequestSequence = 0;
+let pendingReports = [];
+let pendingSyncInProgress = false;
 let authHelpMode = null;
 let swipeStartY = 0;
 let pullRefreshInProgress = false;
@@ -169,8 +184,14 @@ function isActiveShed(shed) {
 
 function isFarmAdmin(user = currentUser, farmId = user?.farmId) {
   if (!user || !farmId) return false;
-  if (!isActiveFarm(db.farms.find(item => item.id === farmId))) return false;
-  if (user.role === 'super_admin' || user.role === 'organization_admin') return true;
+  const farm = db.farms.find(item => item.id === farmId);
+  if (!isActiveFarm(farm)) return false;
+  if (user.role === 'super_admin') return true;
+  if (user.role === 'organization_admin') {
+    return user.organizationMemberships?.some(item =>
+      item.organizationId === farm.organizationId && item.role === 'organization_admin'
+    ) === true;
+  }
   return user.memberships?.some(membership =>
     membership.farmId === farmId && membership.role === 'farm_admin'
   ) || false;
@@ -278,22 +299,41 @@ window.addEventListener('appinstalled', () => {
 const isIosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
 const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches;
 
-document.querySelectorAll('#landing-view section:not(:first-of-type), #landing-view footer').forEach(section => {
-  section.setAttribute('data-reveal', '');
+document.querySelectorAll(
+  '#landing-view section:not(:first-of-type), #landing-view footer, #landing-view section:first-of-type .grid > div'
+).forEach(section => {
+  if (!section.hasAttribute('data-reveal')) section.setAttribute('data-reveal', '');
 });
 
-if ('IntersectionObserver' in window) {
-  const revealObserver = new IntersectionObserver(entries => {
+const revealObserver = 'IntersectionObserver' in window
+  ? new IntersectionObserver(entries => {
     entries.forEach(entry => {
       if (entry.isIntersecting) {
         entry.target.classList.add('is-visible');
         revealObserver.unobserve(entry.target);
       }
     });
-  }, { threshold: 0.12 });
-  document.querySelectorAll('#landing-view [data-reveal]').forEach(section => revealObserver.observe(section));
-} else {
-  document.querySelectorAll('#landing-view [data-reveal]').forEach(section => section.classList.add('is-visible'));
+  }, { threshold: 0.12 })
+  : null;
+
+function observeLandingReveals(root) {
+  const targets = [];
+  if (root instanceof Element && root.matches('#landing-view [data-reveal]')) targets.push(root);
+  if (root.querySelectorAll) targets.push(...root.querySelectorAll('#landing-view [data-reveal]'));
+  targets.forEach(target => {
+    if (revealObserver) revealObserver.observe(target);
+    else target.classList.add('is-visible');
+  });
+}
+
+observeLandingReveals(document);
+const pricingRevealGrid = document.getElementById('calc-plans-grid');
+if (pricingRevealGrid && 'MutationObserver' in window && revealObserver) {
+  new MutationObserver(records => {
+    records.forEach(record => record.addedNodes.forEach(node => {
+      if (node instanceof Element) observeLandingReveals(node);
+    }));
+  }).observe(pricingRevealGrid, { childList: true });
 }
 
 if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
@@ -487,6 +527,26 @@ function formatReportTime(timestamp) {
   });
 }
 
+function createClientUuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function isMissingMigrationColumn(error) {
+  return error?.code === '42703' || error?.code === 'PGRST204' ||
+    /column .* does not exist|could not find .* column/i.test(error?.message || '');
+}
+
+function isMissingMigrationFeature(error) {
+  return isMissingMigrationColumn(error) || error?.code === '42P01' ||
+    error?.code === 'PGRST205' ||
+    /relation .* does not exist|could not find the table|schema cache.*table/i.test(error?.message || '');
+}
+
 async function loadAuthenticatedWorkspace(authUser) {
   const { data: profile, error: profileError } = await supabaseClient
     .from('profiles')
@@ -542,6 +602,42 @@ async function loadAuthenticatedWorkspace(authUser) {
   if (customRolesError) throw customRolesError;
   if (farmMemberShedsError) throw farmMemberShedsError;
 
+  const [
+    quotaResult,
+    shedLocationResult,
+    inventoryPermissionResult,
+    reportMetadataResult,
+    reportDataResult,
+    flockSchemaResult
+  ] = await Promise.all([
+    supabaseClient.from('organizations').select('id, max_farms'),
+    supabaseClient.from('sheds').select('id, latitude, longitude, radius_meters'),
+    supabaseClient.from('farm_members').select('farm_id, user_id, can_manage_inventory'),
+    supabaseClient.from('reports').select('id, entry_method, client_uuid'),
+    supabaseClient.from('reports').select('id, operational_data').limit(1),
+    supabaseClient.from('flock_cycles').select('id').limit(1)
+  ]);
+  [quotaResult, shedLocationResult, inventoryPermissionResult, reportMetadataResult].forEach(result => {
+    if (result.error && !isMissingMigrationColumn(result.error)) throw result.error;
+  });
+  [reportDataResult, flockSchemaResult].forEach(result => {
+    if (result.error && !isMissingMigrationFeature(result.error)) throw result.error;
+  });
+  const migrationStatus = {
+    quota: !quotaResult.error,
+    geofence: !shedLocationResult.error && !reportMetadataResult.error,
+    inventory: !inventoryPermissionResult.error,
+    reportData: !reportDataResult.error,
+    flock: !flockSchemaResult.error
+  };
+  const organizationQuota = new Map((quotaResult.data || []).map(item => [item.id, item.max_farms]));
+  const shedLocations = new Map((shedLocationResult.data || []).map(item => [item.id, item]));
+  const memberPermissions = new Map((inventoryPermissionResult.data || []).map(item => [
+    `${item.farm_id}:${item.user_id}`,
+    item.can_manage_inventory
+  ]));
+  const reportMetadata = new Map((reportMetadataResult.data || []).map(item => [item.id, item]));
+
   const userIds = [...new Set([
     ...memberships.map(member => member.user_id),
     ...organizationMemberships.map(member => member.user_id)
@@ -554,7 +650,8 @@ async function loadAuthenticatedWorkspace(authUser) {
   db.organizations = organizations.map(organization => ({
     ...organization,
     spreadsheetId: organization.spreadsheet_id,
-    archivedAt: organization.archived_at
+    archivedAt: organization.archived_at,
+    maxFarms: organizationQuota.get(organization.id) ?? 1
   }));
   db.organizationMembers = organizationMemberships.map(member => {
     const memberProfile = profiles.find(item => item.id === member.user_id);
@@ -579,6 +676,7 @@ async function loadAuthenticatedWorkspace(authUser) {
     city: farm.city || '',
     spreadsheetTab: farm.spreadsheet_tab,
     archivedAt: farm.archived_at,
+    organizationName: organizations.find(item => item.id === farm.organization_id)?.name || '',
     plan: farm.plan_tier,
     enabledRoles: { ...getEnabledRoles(farm.plan_tier), ...(farm.enabled_roles || {}) }
   }));
@@ -587,7 +685,10 @@ async function loadAuthenticatedWorkspace(authUser) {
     farmId: shed.farm_id,
     name: shed.name,
     qrToken: shed.qr_token,
-    archivedAt: shed.archived_at
+    archivedAt: shed.archived_at,
+    latitude: shedLocations.get(shed.id)?.latitude ?? null,
+    longitude: shedLocations.get(shed.id)?.longitude ?? null,
+    radiusMeters: shedLocations.get(shed.id)?.radius_meters ?? 30
   }));
   db.farmMemberSheds = farmMemberSheds.map(assignment => ({
     farmId: assignment.farm_id,
@@ -606,6 +707,8 @@ async function loadAuthenticatedWorkspace(authUser) {
       action: report.action_label,
       type: report.action_label.toLowerCase().includes('novedad') || report.action_label.toLowerCase().includes('incidente') ? 'alert' : 'ok',
       notes: report.notes,
+      entryMethod: reportMetadata.get(report.id)?.entry_method || 'qr',
+      clientUuid: reportMetadata.get(report.id)?.client_uuid || null,
       gps: report.gps_latitude === null
         ? 'Ubicación no registrada'
         : `${report.gps_latitude}, ${report.gps_longitude} (±${Math.round(report.gps_accuracy_meters || 0)} m)`,
@@ -629,6 +732,7 @@ async function loadAuthenticatedWorkspace(authUser) {
       customRoleId: member.custom_role_id,
       customRoleName: customRole?.name || '',
       allSheds: member.all_sheds,
+      canManageInventory: memberPermissions.get(`${member.farm_id}:${member.user_id}`) === true,
       shedIds: assignedShedIds
     };
   });
@@ -638,6 +742,7 @@ async function loadAuthenticatedWorkspace(authUser) {
     role: item.role,
     customRoleId: item.custom_role_id,
     allSheds: item.all_sheds,
+    canManageInventory: memberPermissions.get(`${item.farm_id}:${item.user_id}`) === true,
     shedIds: db.farmMemberSheds
       .filter(assignment => assignment.farmId === item.farm_id && assignment.userId === authUser.id)
       .map(assignment => assignment.shedId)
@@ -671,7 +776,8 @@ async function loadAuthenticatedWorkspace(authUser) {
     farmId: currentMembership?.farmId || db.farms[0]?.id || null,
     memberships: userMemberships,
     organizationMemberships: userOrganizationMemberships,
-    customRoleId: currentMembership?.customRoleId || null
+    customRoleId: currentMembership?.customRoleId || null,
+    featureMigrationStatus: migrationStatus
   };
 }
 
@@ -731,12 +837,17 @@ function saveNavigationState() {
   sessionStorage.setItem(`mack-control-view:${currentUser.id}`, JSON.stringify({
     tab: document.querySelector('.tab-btn.active')?.dataset.tab || 'logs',
     organizationId: currentOrganizationDetailId,
-    farmId: currentFarmDetailId
+    farmId: currentFarmDetailId,
+    shedId: currentShedDetailId,
+    farmSection: document.getElementById('farm-inventory-view')?.classList.contains('hidden')
+      ? 'sheds'
+      : 'inventory'
   }));
 }
 
 function startSession(user, { notify = true } = {}) {
   currentUser = user;
+  db.featureMigrationStatus = user.featureMigrationStatus || db.featureMigrationStatus;
   applyAppTheme(localStorage.getItem('mack-control-theme') || 'negro');
   closeModal('modal-login');
   document.getElementById('landing-view').classList.add('hidden');
@@ -747,6 +858,7 @@ function startSession(user, { notify = true } = {}) {
 
   const isAdmin = isManagementUser(user);
   document.getElementById('nav-tab-admin').classList.toggle('hidden', user.role !== 'super_admin');
+  document.getElementById('nav-tab-metrics').classList.toggle('hidden', !isAdmin);
   document.querySelector('[data-tab="sheds"]').classList.toggle('hidden', !isAdmin);
   document.getElementById('profile-name').textContent = `${user.name} ${user.lastName}`.trim();
   document.getElementById('profile-email').textContent = user.email;
@@ -760,12 +872,17 @@ function startSession(user, { notify = true } = {}) {
   renderScanActions();
   if (isAdmin) renderAdminPanel();
   renderProfileView();
+  loadPendingReports().then(syncPendingReports);
   const storedState = sessionStorage.getItem(`mack-control-view:${user.id}`);
   if (storedState) {
     try {
       const state = JSON.parse(storedState);
       if (state.organizationId) openOrganizationProfile(state.organizationId);
-      if (state.farmId) openFarmSheds(state.farmId);
+      if (state.farmId) {
+        openFarmSheds(state.farmId);
+        if (state.shedId) openShedDetail(state.shedId);
+        else if (state.farmSection === 'inventory') openFarmInventory();
+      }
       switchTab(state.tab || 'logs');
     } catch (error) {
       console.error('Could not restore the previous app view:', error);
@@ -774,6 +891,9 @@ function startSession(user, { notify = true } = {}) {
     }
   } else {
     switchTab('logs');
+  }
+  if (notify && (Object.values(db.featureMigrationStatus).some(ready => !ready))) {
+    showToast('Algunas mejoras necesitan actualizar la base de datos de Supabase antes de usarse.', 'alert');
   }
   if (notify) showToast(`Bienvenido, ${user.name}`);
 }
@@ -799,10 +919,16 @@ async function logout() {
     users: [],
     farmMemberSheds: [],
     sheds: [],
-    logs: []
+    logs: [],
+    inventoryItems: [],
+    inventoryMovements: [],
+    featureMigrationStatus: {
+      quota: false, geofence: false, inventory: false, reportData: false, flock: false
+    }
   };
   document.getElementById('app-view').classList.add('hidden');
   document.getElementById('landing-view').classList.remove('hidden');
+  currentShedDetailId = null;
 }
 
 async function requestPasswordReset(event) {
@@ -894,7 +1020,6 @@ async function restoreAuthSession() {
     hideAppLoading();
     return;
   }
-  showAppLoading();
   try {
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
@@ -920,15 +1045,17 @@ async function restoreAuthSession() {
 
 function switchTab(tab) {
   const isAdmin = isManagementUser();
-  if ((tab === 'sheds' && !isAdmin) || (tab === 'admin' && currentUser?.role !== 'super_admin')) tab = 'logs';
+  if ((tab === 'sheds' && !isAdmin) || (tab === 'admin' && currentUser?.role !== 'super_admin') ||
+    (tab === 'metrics' && !isAdmin)) tab = 'logs';
   if (tab !== 'scan') stopQrScan();
-  ['logs', 'scan', 'sheds', 'admin', 'profile'].forEach(t => {
+  ['logs', 'scan', 'sheds', 'admin', 'metrics', 'profile'].forEach(t => {
     document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
   });
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
   });
   saveNavigationState();
+  if (tab === 'metrics') loadMetrics();
   if (window.lucide) lucide.createIcons();
 }
 
@@ -1142,6 +1269,7 @@ function populateFiltersAndSelects() {
   }).join('');
   scanSelect.value = '';
   document.getElementById('scanned-shed-card').classList.add('hidden');
+  renderManualShedCards();
 
   const farmSelect = document.getElementById('admin-farm-select');
   if (farmSelect) {
@@ -1195,6 +1323,12 @@ function renderLogs() {
   if (typeFilter !== 'all') list = list.filter(l => l.type === typeFilter);
 
   const container = document.getElementById('logs-list');
+  const pendingCount = pendingReports.filter(report => report.userId === currentUser?.id).length;
+  const pendingStatus = document.getElementById('pending-reports-status');
+  pendingStatus.classList.toggle('hidden', pendingCount === 0);
+  pendingStatus.textContent = pendingCount
+    ? `${pendingCount} reporte${pendingCount === 1 ? '' : 's'} guardado${pendingCount === 1 ? '' : 's'} en este dispositivo; se sincronizará${pendingCount === 1 ? '' : 'n'} cuando haya conexión.`
+    : '';
   if (!list.length) {
     container.innerHTML = `<div class="p-8 text-center rounded-2xl glass-panel border border-white/10 text-sm text-slate-400">No hay registros para este filtro.</div>`;
     return;
@@ -1204,15 +1338,24 @@ function renderLogs() {
     <div class="p-4 rounded-2xl glass-panel border ${l.type === 'alert' ? 'border-ducati/40' : 'border-white/10'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="space-y-1">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${l.type === 'alert' ? 'bg-ducati/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}">${l.action}</span>
-          <span class="text-sm font-bold text-white">${l.shedName}</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${l.type === 'alert' ? 'bg-ducati/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}">${escapeHtml(l.action)}</span>
+          ${l.pending ? '<span class="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Pendiente de sincronizar</span>' : ''}
+          <span class="text-sm font-bold text-white">${escapeHtml(l.shedName)}</span>
         </div>
-        <p class="text-xs text-slate-300">${l.notes}</p>
-        <p class="text-[11px] text-slate-400">${l.userName} (${l.userRole}) • ${l.gps}</p>
+        <p class="text-xs text-slate-300">${escapeHtml(l.notes || 'Sin detalle adicional.')}</p>
+        <p class="text-[11px] text-slate-400">${escapeHtml(l.userName)} (${escapeHtml(l.userRole)}) • ${escapeHtml(l.gps)}</p>
       </div>
-      <span class="text-[11px] text-slate-400 shrink-0">${l.timestamp}</span>
+      <div class="flex items-center justify-between gap-3 shrink-0">
+        <span class="text-[11px] text-slate-400">${escapeHtml(l.timestamp)}</span>
+        <button type="button" onclick="shareLogWhatsApp('${escapeHtml(l.id)}')"
+          class="rounded-lg bg-emerald-600/20 border border-emerald-500/40 px-3 py-2 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-600/30"
+          aria-label="Compartir reporte de ${escapeHtml(l.shedName)} por WhatsApp">
+          <i data-lucide="message-circle" class="inline h-4 w-4 align-middle"></i> WhatsApp
+        </button>
+      </div>
     </div>
   `).join('');
+  if (window.lucide) lucide.createIcons();
 }
 
 function renderScanActions() {
@@ -1222,19 +1365,7 @@ function renderScanActions() {
     container.innerHTML = '<p class="sm:col-span-2 text-xs text-slate-400">Escanea un QR o selecciona un galpón para continuar.</p>';
     return;
   }
-  const roleKey = (currentUser.role === 'super_admin' ||
-    currentUser.role === 'organization_admin' || currentUser.role === 'granja_admin')
-    ? 'vigilante'
-    : currentUser.role;
-  const customRole = roleKey === 'personalizado'
-    ? db.customRoles.find(role => role.id === currentUser.customRoleId)
-    : null;
-  const actions = customRole
-    ? customRole.capabilities.map(capability => {
-      const [sourceRole, index] = capability.split('.');
-      return ROLE_ACTIONS[sourceRole]?.[Number(index)];
-    }).filter(Boolean)
-    : ROLE_ACTIONS[roleKey] || ROLE_ACTIONS.vigilante;
+  const actions = getCurrentUserScanActions();
   activeScanActions = actions;
   if (!actions.length) {
     container.innerHTML = '<p class="sm:col-span-2 text-xs text-slate-400">Este rol aún no tiene acciones habilitadas. Contacta al administrador de la avícola.</p>';
@@ -1255,13 +1386,83 @@ function renderScanActions() {
   if (window.lucide) lucide.createIcons();
 }
 
-function selectShedManually() {
-  const shed = db.sheds.find(item => item.id === document.getElementById('scan-shed-select').value);
-  if (shed) showScannedShed(shed);
+function getCurrentUserScanActions() {
+  if (currentUser?.role === 'super_admin') {
+    return Object.values(ROLE_ACTIONS).flat();
+  }
+  const roleKey = ['super_admin', 'organization_admin', 'granja_admin'].includes(currentUser?.role)
+    ? 'vigilante'
+    : currentUser?.role;
+  const customRole = roleKey === 'personalizado'
+    ? db.customRoles.find(role => role.id === currentUser.customRoleId)
+    : null;
+  return customRole
+    ? customRole.capabilities.map(capability => {
+      const [sourceRole, index] = capability.split('.');
+      return ROLE_ACTIONS[sourceRole]?.[Number(index)];
+    }).filter(Boolean)
+    : ROLE_ACTIONS[roleKey] || ROLE_ACTIONS.vigilante;
+}
+
+async function triggerShedReport(actionLabel) {
+  const shed = db.sheds.find(item => item.id === currentShedDetailId);
+  const actions = getCurrentUserScanActions();
+  const actionIndex = actions.findIndex(action => action.label === actionLabel);
+  if (!shed || actionIndex < 0) {
+    showToast('Este rol no tiene habilitada esa acción.', 'alert');
+    return;
+  }
+  document.getElementById('scan-shed-select').value = shed.id;
+  activeScanActions = actions;
+  scanEntryMethod = 'manual';
+  await triggerScanAction(actionIndex);
+}
+
+function renderManualShedCards() {
+  const container = document.getElementById('scan-shed-cards');
+  if (!container) return;
+  const search = document.getElementById('scan-shed-search').value.trim().toLocaleLowerCase();
+  const selectedShedId = document.getElementById('scan-shed-select').value;
+  const visibleSheds = getVisibleSheds().filter(shed => {
+    if (!isActiveShed(shed)) return false;
+    const farmName = db.farms.find(farm => farm.id === shed.farmId)?.name || 'Granja';
+    return !search || `${shed.name} ${farmName}`.toLocaleLowerCase().includes(search);
+  });
+  container.innerHTML = visibleSheds.length
+    ? visibleSheds.map(shed => {
+      const farmName = db.farms.find(farm => farm.id === shed.farmId)?.name || 'Granja';
+      const selected = shed.id === selectedShedId;
+      return `<button type="button" onclick="selectShedManually('${escapeHtml(shed.id)}')"
+        aria-pressed="${selected}"
+        class="rounded-xl border ${selected ? 'border-emerald-400/60 bg-emerald-500/10' : 'border-white/10 bg-obsidian/50 hover:border-blue-400/50 hover:bg-blue-500/5'} p-3 text-left transition">
+        <span class="block text-sm font-bold text-white">${escapeHtml(shed.name)}</span>
+        <span class="mt-1 block text-xs text-slate-400">Granja: ${escapeHtml(farmName)}</span>
+        <span class="mt-2 inline-flex items-center gap-1.5 text-[10px] ${shed.latitude === null || shed.longitude === null ? 'text-amber-300' : 'text-emerald-300'}">
+          <i data-lucide="${shed.latitude === null || shed.longitude === null ? 'map-pin-off' : 'map-pin-check'}" class="h-3.5 w-3.5"></i>
+          ${shed.latitude === null || shed.longitude === null ? 'Ubicación por calibrar' : 'Ubicación configurada'}
+        </span>
+      </button>`;
+    }).join('')
+    : '<p class="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-400">No encontramos galpones con esa búsqueda.</p>';
+  if (window.lucide) lucide.createIcons();
+}
+
+function selectShedManually(shedId = null) {
+  const scanSelect = document.getElementById('scan-shed-select');
+  if (shedId) scanSelect.value = shedId;
+  const shed = db.sheds.find(item => item.id === scanSelect.value);
+  if (shed) {
+    scanEntryMethod = 'manual';
+    showScannedShed(shed, { manual: true });
+    if (shed.latitude === null || shed.longitude === null) {
+      document.getElementById('qr-scan-status').textContent =
+        'La ubicación de este galpón debe calibrarse antes de permitir registros manuales.';
+    }
+  }
   else renderScanActions();
 }
 
-function showScannedShed(shed) {
+function showScannedShed(shed, { manual = false } = {}) {
   const farm = db.farms.find(item => item.id === shed.farmId);
   const organization = db.organizations.find(item => item.id === farm?.organizationId);
   document.getElementById('scan-shed-select').value = shed.id;
@@ -1269,7 +1470,10 @@ function showScannedShed(shed) {
   document.getElementById('scanned-farm-name').textContent =
     `${farm?.name || 'Granja'}${organization ? ` · ${organization.name}` : ''}`;
   document.getElementById('scanned-shed-card').classList.remove('hidden');
-  document.getElementById('qr-scan-status').textContent = 'QR reconocido. Selecciona la acción que corresponde a tu labor.';
+  document.getElementById('qr-scan-status').textContent = manual
+    ? 'Galpón seleccionado. Confirma la acción que corresponde a tu labor.'
+    : 'QR reconocido. Confirma la acción que corresponde a tu labor.';
+  renderManualShedCards();
   renderScanActions();
 }
 
@@ -1295,6 +1499,7 @@ async function startQrScan() {
           document.getElementById('qr-scan-status').textContent = 'Ese código no corresponde a un galpón asignado a tu cuenta.';
           return;
         }
+        scanEntryMethod = 'qr';
         showScannedShed(shed);
       },
       () => {}
@@ -1328,18 +1533,24 @@ function getCurrentLocation() {
     return Promise.reject(new Error('Este dispositivo no ofrece ubicación GPS.'));
   }
   const status = document.getElementById('gps-status');
-  status.innerHTML = '<i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i> Solicitando GPS';
-  if (window.lucide) lucide.createIcons();
+  if (status) {
+    status.innerHTML = '<i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i> Solicitando GPS';
+    if (window.lucide) lucide.createIcons();
+  }
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(
       position => {
-        status.innerHTML = '<i data-lucide="map-pin" class="w-3.5 h-3.5"></i> GPS listo';
-        if (window.lucide) lucide.createIcons();
+        if (status) {
+          status.innerHTML = '<i data-lucide="map-pin" class="w-3.5 h-3.5"></i> GPS listo';
+          if (window.lucide) lucide.createIcons();
+        }
         resolve(position.coords);
       },
       error => {
-        status.innerHTML = '<i data-lucide="map-pin-off" class="w-3.5 h-3.5"></i> GPS no disponible';
-        if (window.lucide) lucide.createIcons();
+        if (status) {
+          status.innerHTML = '<i data-lucide="map-pin-off" class="w-3.5 h-3.5"></i> GPS no disponible';
+          if (window.lucide) lucide.createIcons();
+        }
         reject(new Error(error.code === error.PERMISSION_DENIED
           ? 'Activa el permiso de ubicación para registrar la ronda.'
           : 'No se pudo obtener la ubicación GPS. Inténtalo de nuevo.'));
@@ -1347,6 +1558,536 @@ function getCurrentLocation() {
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   });
+}
+
+function getDistanceMeters(lat1, lng1, lat2, lng2) {
+  const radians = value => value * Math.PI / 180;
+  const deltaLat = radians(lat2 - lat1);
+  const deltaLng = radians(lng2 - lng1);
+  const a = Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(radians(lat1)) * Math.cos(radians(lat2)) *
+    Math.sin(deltaLng / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function validateReportLocation(shed, coords, entryMethod) {
+  if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) ||
+    !Number.isFinite(coords.accuracy) || coords.accuracy > 65) {
+    throw new Error('La precisión del GPS es insuficiente. Espera una mejor señal e inténtalo de nuevo.');
+  }
+  if (shed.latitude === null || shed.longitude === null) {
+    if (entryMethod === 'manual') {
+      throw new Error('El galpón aún no tiene ubicación calibrada. Solicita al administrador que registre el GPS en el sitio.');
+    }
+    return;
+  }
+  const distance = getDistanceMeters(
+    coords.latitude,
+    coords.longitude,
+    shed.latitude,
+    shed.longitude
+  );
+  if (distance > (shed.radiusMeters || 30)) {
+    throw new Error(`Debes estar a menos de ${shed.radiusMeters || 30} m del galpón para registrar.`);
+  }
+}
+
+function openPendingReportsDb() {
+  if (!window.indexedDB) {
+    return Promise.reject(new Error('Este navegador no permite guardar reportes sin conexión.'));
+  }
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('mack-control-agro-offline', 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('reports')) {
+        request.result.createObjectStore('reports', { keyPath: 'clientUuid' });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('No se pudo abrir la cola local de reportes.'));
+  });
+}
+
+async function getPendingReports() {
+  const database = await openPendingReportsDb();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('reports', 'readonly');
+    const request = transaction.objectStore('reports').getAll();
+    request.onsuccess = () => {
+      database.close();
+      resolve(request.result.sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+    };
+    request.onerror = () => {
+      database.close();
+      reject(request.error || new Error('No se pudo leer la cola local de reportes.'));
+    };
+  });
+}
+
+async function savePendingReport(report) {
+  const database = await openPendingReportsDb();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('reports', 'readwrite');
+    transaction.objectStore('reports').put(report);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error || new Error('No se pudo guardar el reporte sin conexión.'));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error || new Error('Se canceló el guardado local del reporte.'));
+    };
+  });
+}
+
+async function deletePendingReport(clientUuid) {
+  const database = await openPendingReportsDb();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('reports', 'readwrite');
+    transaction.objectStore('reports').delete(clientUuid);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error || new Error('No se pudo retirar el reporte sincronizado de la cola.'));
+    };
+  });
+}
+
+function isRetryableReportError(error) {
+  const message = error instanceof Error ? error.message : String(error || '');
+  return navigator.onLine === false || error instanceof TypeError ||
+    error?.status === 0 || error?.status >= 500 ||
+    /failed to fetch|network|load failed|fetch error|timeout/i.test(message);
+}
+
+async function persistReportRecord(record) {
+  if (!currentUser || currentUser.id !== record.userId) {
+    throw new Error('Vuelve a iniciar sesión con la cuenta que creó este reporte para sincronizarlo.');
+  }
+  let photoPath = null;
+  if (record.photo) {
+    photoPath = `${record.farmId}/${record.shedId}/${record.clientUuid}.jpg`;
+    const { error: uploadError } = await supabaseClient.storage
+      .from('report-evidence')
+      .upload(photoPath, record.photo, { contentType: 'image/jpeg', upsert: true });
+    if (uploadError) throw uploadError;
+  }
+  const reportPayload = {
+    farm_id: record.farmId,
+    shed_id: record.shedId,
+    action_label: record.action,
+    report_type: record.type,
+    notes: record.notes,
+    gps_latitude: record.latitude,
+    gps_longitude: record.longitude,
+    gps_accuracy_meters: record.accuracy,
+    photo_path: photoPath
+  };
+  if (record.operationalData) {
+    if (!currentUser.featureMigrationStatus?.reportData) {
+      throw new Error('Aplica la migración de lotes y reportes estructurados antes de registrar cantidades.');
+    }
+    reportPayload.operational_data = record.operationalData;
+  }
+  if (currentUser.featureMigrationStatus?.geofence) {
+    reportPayload.client_uuid = record.clientUuid;
+    reportPayload.entry_method = record.entryMethod;
+  }
+  const { data, error } = await supabaseClient.from('reports')
+    .insert(reportPayload)
+    .select('id, created_at, reporter_name, reporter_role')
+    .single();
+  if (!error) return data;
+  if (error.code === '23505' && currentUser.featureMigrationStatus?.geofence) {
+    const { data: existing, error: existingError } = await supabaseClient.from('reports')
+      .select('id, created_at, reporter_name, reporter_role')
+      .eq('client_uuid', record.clientUuid)
+      .maybeSingle();
+    if (existingError) throw existingError;
+    if (existing) return existing;
+  }
+  throw error;
+}
+
+function addQueuedReportToLog(record) {
+  const shed = db.sheds.find(item => item.id === record.shedId);
+  const log = {
+    id: record.clientUuid,
+    clientUuid: record.clientUuid,
+    farmId: record.farmId,
+    shedId: record.shedId,
+    shedName: shed?.name || 'Galpón',
+    userName: record.reporterName,
+    userRole: record.reporterRole,
+    action: record.action,
+    type: record.type,
+    notes: record.notes,
+    entryMethod: record.entryMethod,
+    gps: `${record.latitude.toFixed(5)}, ${record.longitude.toFixed(5)} (±${Math.round(record.accuracy)} m)`,
+    timestamp: formatReportTime(record.createdAt),
+    pending: true
+  };
+  db.logs = [log, ...db.logs.filter(item => item.clientUuid !== record.clientUuid)];
+  renderLogs();
+}
+
+async function loadPendingReports() {
+  try {
+    pendingReports = await getPendingReports();
+    pendingReports
+      .filter(report => report.userId === currentUser?.id)
+      .forEach(addQueuedReportToLog);
+    renderLogs();
+  } catch (error) {
+    showToast(`No se pudo revisar la cola sin conexión: ${error.message}`, 'alert');
+  }
+}
+
+async function syncPendingReports() {
+  if (!currentUser || navigator.onLine === false ||
+    !currentUser.featureMigrationStatus?.geofence || pendingSyncInProgress) return;
+  pendingSyncInProgress = true;
+  try {
+    await syncPendingReportsQueue();
+  } catch (error) {
+    showToast(`Falló la sincronización de reportes pendientes: ${error.message}`, 'alert');
+  } finally {
+    pendingSyncInProgress = false;
+  }
+}
+
+async function syncPendingReportsQueue() {
+  let queue;
+  try {
+    queue = await getPendingReports();
+  } catch (error) {
+    showToast(`No se pudo abrir la cola de sincronización: ${error.message}`, 'alert');
+    return;
+  }
+  pendingReports = queue;
+  const userQueue = queue.filter(report => report.userId === currentUser.id);
+  if (!userQueue.length) {
+    renderLogs();
+    return;
+  }
+  for (const queuedReport of userQueue) {
+    try {
+      const savedReport = await persistReportRecord(queuedReport);
+      await deletePendingReport(queuedReport.clientUuid);
+      db.logs = db.logs.map(log => log.clientUuid === queuedReport.clientUuid
+        ? {
+          ...log,
+          id: savedReport.id,
+          timestamp: formatReportTime(savedReport.created_at),
+          userName: savedReport.reporter_name,
+          userRole: getRoleLabel(savedReport.reporter_role),
+          pending: false
+        }
+        : log);
+      pendingReports = pendingReports.filter(report => report.clientUuid !== queuedReport.clientUuid);
+    } catch (error) {
+      if (isRetryableReportError(error)) {
+        queuedReport.lastError = error.message;
+        await savePendingReport(queuedReport);
+        showToast('Hay reportes guardados que se enviarán cuando vuelva la conexión.', 'alert');
+        break;
+      }
+      queuedReport.lastError = error.message;
+      await savePendingReport(queuedReport);
+      showToast(`El reporte pendiente no pudo sincronizarse: ${error.message}`, 'alert');
+      break;
+    }
+  }
+  renderLogs();
+}
+
+function getStructuredReportType(action) {
+  if (action.label === 'Suministro de alimento / concentrado') return 'feed';
+  if (action.label === 'Retiro y conteo de mortalidad') return 'mortality';
+  return null;
+}
+
+async function loadFlockData(shedId) {
+  if (!db.featureMigrationStatus.flock) {
+    throw new Error('El registro de lotes requiere la migración de ciclos de crianza.');
+  }
+  const { data: cycles, error: cycleError } = await supabaseClient
+    .from('flock_cycles')
+    .select('id, farm_id, shed_id, name, breed_code, sex, initial_birds, started_at, status, closed_at')
+    .eq('shed_id', shedId)
+    .order('started_at', { ascending: false })
+    .limit(10);
+  if (cycleError) {
+    if (isMissingMigrationFeature(cycleError)) db.featureMigrationStatus.flock = false;
+    throw new Error(`No se pudo consultar el lote del galpón: ${cycleError.message}`);
+  }
+
+  const mappedCycles = (cycles || []).map(cycle => ({
+    id: cycle.id,
+    farmId: cycle.farm_id,
+    shedId: cycle.shed_id,
+    name: cycle.name,
+    breedCode: cycle.breed_code,
+    sex: cycle.sex,
+    initialBirds: Number(cycle.initial_birds),
+    startedAt: cycle.started_at,
+    status: cycle.status,
+    closedAt: cycle.closed_at,
+    currentPopulation: Number(cycle.initial_birds),
+    ageDays: Math.max(1, Math.floor((Date.now() - new Date(cycle.started_at).getTime()) / 86400000) + 1)
+  }));
+  db.flockCycles = [
+    ...db.flockCycles.filter(cycle => cycle.shedId !== shedId),
+    ...mappedCycles
+  ];
+
+  const activeCycle = mappedCycles.find(cycle => cycle.status === 'active') || null;
+  const cycleIds = mappedCycles.map(cycle => cycle.id);
+  const eventsResult = cycleIds.length
+    ? await supabaseClient.from('flock_events')
+      .select('id, cycle_id, event_type, quantity, unit, occurred_at')
+      .in('cycle_id', cycleIds)
+      .in('event_type', ['MORTALITY', 'EXIT'])
+      .order('occurred_at', { ascending: false })
+      .limit(5000)
+    : { data: [], error: null };
+  if (eventsResult.error) {
+    throw new Error(`No se pudieron consultar los registros del lote: ${eventsResult.error.message}`);
+  }
+  const events = (eventsResult.data || []).map(event => ({
+    id: event.id,
+    cycleId: event.cycle_id,
+    type: event.event_type,
+    quantity: Number(event.quantity),
+    unit: event.unit,
+    occurredAt: event.occurred_at
+  }));
+  db.flockEvents = [
+    ...db.flockEvents.filter(event => !cycleIds.includes(event.cycleId)),
+    ...events
+  ];
+  mappedCycles.forEach(cycle => {
+    const cycleEvents = events.filter(event => event.cycleId === cycle.id);
+    cycle.exitedBirds = cycleEvents
+      .filter(event => event.type === 'EXIT')
+      .reduce((total, event) => total + event.quantity, 0);
+    cycle.currentPopulation = cycle.initialBirds - cycleEvents
+      .reduce((total, event) => total + event.quantity, 0);
+  });
+  return activeCycle;
+}
+
+async function loadFarmFlockData(farmId) {
+  if (!db.featureMigrationStatus.flock) return;
+  const { data: cycles, error: cycleError } = await supabaseClient
+    .from('flock_cycles')
+    .select('id, farm_id, shed_id, name, breed_code, sex, initial_birds, started_at, status, closed_at')
+    .eq('farm_id', farmId)
+    .eq('status', 'active')
+    .order('started_at', { ascending: false })
+    .limit(5000);
+  if (cycleError) {
+    if (isMissingMigrationFeature(cycleError)) db.featureMigrationStatus.flock = false;
+    throw new Error(`No se pudieron consultar los lotes de la granja: ${cycleError.message}`);
+  }
+
+  const mappedCycles = (cycles || []).map(cycle => ({
+    id: cycle.id,
+    farmId: cycle.farm_id,
+    shedId: cycle.shed_id,
+    name: cycle.name,
+    breedCode: cycle.breed_code,
+    sex: cycle.sex,
+    initialBirds: Number(cycle.initial_birds),
+    startedAt: cycle.started_at,
+    status: cycle.status,
+    closedAt: cycle.closed_at,
+    currentPopulation: Number(cycle.initial_birds),
+    ageDays: Math.max(1, Math.floor((Date.now() - new Date(cycle.started_at).getTime()) / 86400000) + 1)
+  }));
+  const cycleIds = mappedCycles.map(cycle => cycle.id);
+  const eventsResult = cycleIds.length
+    ? await supabaseClient.from('flock_events')
+      .select('id, cycle_id, event_type, quantity')
+      .in('cycle_id', cycleIds)
+      .in('event_type', ['MORTALITY', 'EXIT'])
+      .limit(5000)
+    : { data: [], error: null };
+  if (eventsResult.error) {
+    throw new Error(`No se pudieron consultar los conteos de aves: ${eventsResult.error.message}`);
+  }
+  const events = (eventsResult.data || []).map(event => ({
+    id: event.id,
+    cycleId: event.cycle_id,
+    type: event.event_type,
+    quantity: Number(event.quantity)
+  }));
+  mappedCycles.forEach(cycle => {
+    cycle.currentPopulation -= events
+      .filter(event => event.cycleId === cycle.id)
+      .reduce((total, event) => total + event.quantity, 0);
+  });
+  db.flockCycles = [
+    ...db.flockCycles.filter(cycle => cycle.farmId !== farmId || cycle.status === 'closed'),
+    ...mappedCycles
+  ];
+  db.flockEvents = [
+    ...db.flockEvents.filter(event => !cycleIds.includes(event.cycleId)),
+    ...events
+  ];
+}
+
+function renderChickIllustration(growthScale, className = 'flock-chick', illustrationKey = 'detail') {
+  const gradientId = `flock-chick-${String(illustrationKey).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return `
+    <svg class="${className}" style="transform:scale(${growthScale})" viewBox="0 0 96 96" role="img" aria-label="Pollito en crecimiento">
+      <defs>
+        <radialGradient id="${gradientId}-body" cx="35%" cy="28%" r="75%">
+          <stop offset="0" stop-color="#fff3a6"/>
+          <stop offset="0.62" stop-color="#facc15"/>
+          <stop offset="1" stop-color="#d97706"/>
+        </radialGradient>
+        <linearGradient id="${gradientId}-wing" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stop-color="#fde68a"/>
+          <stop offset="1" stop-color="#f59e0b"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="46" cy="79" rx="29" ry="7" fill="#020617" opacity=".45"/>
+      <ellipse cx="46" cy="55" rx="29" ry="25" fill="url(#${gradientId}-body)" stroke="#fff7c2" stroke-opacity=".6" stroke-width="2"/>
+      <circle cx="62" cy="34" r="19" fill="url(#${gradientId}-body)" stroke="#fff7c2" stroke-opacity=".65" stroke-width="2"/>
+      <ellipse cx="39" cy="53" rx="15" ry="10" fill="url(#${gradientId}-wing)" stroke="#d97706" stroke-opacity=".45" stroke-width="1.5"/>
+      <circle cx="68" cy="32" r="2.8" fill="#172033"/>
+      <circle cx="68.8" cy="31.2" r=".8" fill="#fff"/>
+      <path d="m79 37 10 4-10 4z" fill="#f97316" stroke="#c2410c" stroke-width="1"/>
+      <path d="M36 77v6m18-6v6" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
+      <path d="m30 84-5 2m5-2 4 2m17-2-5 2m5-2 4 2" stroke="#ea580c" stroke-width="2" stroke-linecap="round"/>
+      <path d="M48 13c-5-8 3-10 6-5" fill="none" stroke="#facc15" stroke-width="4" stroke-linecap="round"/>
+    </svg>`;
+}
+
+function openFlockCycleForm() {
+  const shed = db.sheds.find(item => item.id === currentShedDetailId);
+  if (!shed || !isFarmAdmin(currentUser, shed.farmId) || !db.featureMigrationStatus.flock) {
+    showToast('No tienes permiso o falta actualizar el registro de lotes.', 'alert');
+    return;
+  }
+  document.getElementById('flock-cycle-name').value = '';
+  document.getElementById('flock-cycle-birds').value = '';
+  document.getElementById('flock-cycle-breed').value = 'ROSS_308';
+  document.getElementById('flock-cycle-sex').value = 'MIXED';
+  openModal('modal-new-flock-cycle');
+}
+
+async function createFlockCycle(event) {
+  event.preventDefault();
+  const shed = db.sheds.find(item => item.id === currentShedDetailId);
+  const birds = Number(document.getElementById('flock-cycle-birds').value);
+  if (!shed || !isFarmAdmin(currentUser, shed.farmId) ||
+    !Number.isInteger(birds) || birds < 1) {
+    showToast('Verifica el galpón y registra un número entero de aves mayor que cero.', 'alert');
+    return;
+  }
+  const { error } = await supabaseClient.from('flock_cycles').insert({
+    farm_id: shed.farmId,
+    shed_id: shed.id,
+    name: document.getElementById('flock-cycle-name').value.trim(),
+    breed_code: document.getElementById('flock-cycle-breed').value,
+    sex: document.getElementById('flock-cycle-sex').value,
+    initial_birds: birds
+  }).select('id').single();
+  if (error) {
+    showToast(`No se pudo registrar la llegada de aves: ${error.message}`, 'alert');
+    return;
+  }
+  try {
+    await loadFlockData(shed.id);
+  } catch (loadError) {
+    showToast(`El lote se guardó, pero no se pudo actualizar la vista: ${loadError.message}`, 'alert');
+  }
+  renderShedDetail(shed);
+  closeModal('modal-new-flock-cycle');
+  showToast(`Lote "${document.getElementById('flock-cycle-name').value.trim()}" iniciado con ${birds.toLocaleString('es-CO')} aves.`);
+}
+
+async function closeCurrentFlockCycle() {
+  const shed = db.sheds.find(item => item.id === currentShedDetailId);
+  const activeCycle = db.flockCycles.find(cycle =>
+    cycle.shedId === currentShedDetailId && cycle.status === 'active'
+  );
+  if (!shed || !activeCycle || !isFarmAdmin(currentUser, shed.farmId)) {
+    showToast('No hay un lote activo que puedas cerrar en este galpón.', 'alert');
+    return;
+  }
+  if (!window.confirm('¿Registrar la salida y cerrar este lote? Esta acción no se puede deshacer.')) return;
+  const { data, error } = await supabaseClient.rpc('close_flock_cycle', {
+    target_cycle_id: activeCycle.id
+  });
+  if (error) {
+    showToast(`No se pudo cerrar el lote: ${error.message}`, 'alert');
+    return;
+  }
+  try {
+    await loadFlockData(shed.id);
+  } catch (loadError) {
+    showToast(`El lote se cerró, pero no se pudo actualizar la vista: ${loadError.message}`, 'alert');
+  }
+  renderShedDetail(shed);
+  showToast(`Lote cerrado. Salida registrada: ${Number(data).toLocaleString('es-CO')} aves.`);
+}
+
+function renderFlockDetail(shed) {
+  const summary = document.getElementById('shed-flock-summary');
+  const startButton = document.getElementById('shed-cycle-start');
+  const closeButton = document.getElementById('shed-cycle-close');
+  if (!summary || !startButton || !closeButton) return;
+  const cyclesAvailable = db.featureMigrationStatus.flock;
+  const activeCycle = db.flockCycles.find(cycle =>
+    cycle.shedId === shed.id && cycle.status === 'active'
+  );
+  const canManage = isFarmAdmin(currentUser, shed.farmId);
+  startButton.classList.toggle('hidden', !cyclesAvailable || !canManage || Boolean(activeCycle));
+  closeButton.classList.toggle('hidden', !cyclesAvailable || !canManage || !activeCycle);
+
+  if (!cyclesAvailable) {
+    summary.textContent = 'El registro de lotes estará disponible al instalar la actualización de ciclos.';
+    return;
+  }
+  if (!activeCycle) {
+    const lastCycle = db.flockCycles
+      .filter(cycle => cycle.shedId === shed.id && cycle.status === 'closed')
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    summary.innerHTML = `<div class="flex items-center gap-3">
+      ${renderChickIllustration(0.62, 'flock-chick flock-chick-small', `${shed.id}-detail`)}
+      <div>
+        <p class="text-sm font-semibold text-slate-200">Sin lote activo · 0 pollitos registrados</p>
+        <p class="mt-1 text-xs text-slate-400">Registra la llegada de aves para llevar el conteo del ciclo.</p>
+      </div>
+    </div>
+      ${lastCycle ? `<p class="mt-2 text-[11px] text-slate-400">Última salida: ${lastCycle.exitedBirds.toLocaleString('es-CO')} aves · ${escapeHtml(lastCycle.name)}</p>` : ''}`;
+    return;
+  }
+
+  const population = Math.max(0, activeCycle.currentPopulation);
+  const growthScale = Math.min(1.45, 0.78 + activeCycle.ageDays / 70);
+  const breedName = activeCycle.breedCode === 'ROSS_308' ? 'Ross 308' : 'Otra línea';
+  summary.innerHTML = `
+    <div class="flex items-center gap-4">
+      ${renderChickIllustration(growthScale, 'flock-chick shrink-0', `${shed.id}-detail`)}
+      <div>
+        <p class="text-sm font-semibold text-white">${escapeHtml(activeCycle.name)} · ${population.toLocaleString('es-CO')} pollitos aprox.</p>
+        <p class="mt-1 text-xs text-slate-400">${breedName} · Día ${activeCycle.ageDays} · Inicio ${escapeHtml(formatReportTime(activeCycle.startedAt))}</p>
+      </div>
+    </div>
+    <p class="mt-2 text-[11px] text-slate-400">Conteo estimado con los ingresos, mortalidad y salidas registrados.</p>
+  `;
+  if (window.lucide) lucide.createIcons();
 }
 
 async function triggerScanAction(idx) {
@@ -1358,12 +2099,73 @@ async function triggerScanAction(idx) {
 
   if (action.quick) {
     try {
-      await addLog(shed, action.label, action.type, 'Registro rápido confirmado.');
+      await addLog(shed, action.label, action.type, 'Registro rápido confirmado.', scanEntryMethod);
     } catch (error) {
       showToast(error.message, 'alert');
     }
   } else {
-    pendingReportAction = { shed, action };
+    const structuredType = getStructuredReportType(action);
+    let activeCycle = null;
+    if (structuredType) {
+      if (!db.featureMigrationStatus.reportData || !db.featureMigrationStatus.flock) {
+        showToast('Actualiza Supabase para registrar cantidades y lotes de forma segura.', 'alert');
+        return;
+      }
+      if (structuredType === 'feed') {
+        if (!['operational', 'integral'].includes(
+          db.farms.find(farm => farm.id === shed.farmId)?.plan
+        )) {
+          showToast('El registro de consumo de alimento está disponible en los planes Operativo e Integral.', 'alert');
+          return;
+        }
+        const loaded = await loadFarmInventory(shed.farmId);
+        if (!loaded) return;
+      }
+      try {
+        activeCycle = await loadFlockData(shed.id);
+        if (!activeCycle) {
+          showToast('Primero registra la llegada de aves en el detalle de este galpón.', 'alert');
+          return;
+        }
+      } catch (error) {
+        showToast(error.message, 'alert');
+        return;
+      }
+    }
+    pendingReportAction = { shed, action, entryMethod: scanEntryMethod };
+    const isStructured = Boolean(structuredType);
+    document.getElementById('report-structured-section').classList.toggle('hidden', !isStructured);
+    document.getElementById('report-type-section').classList.toggle('hidden', isStructured);
+    document.getElementById('report-feed-fields').classList.toggle('hidden', structuredType !== 'feed');
+    document.getElementById('report-mortality-fields').classList.toggle('hidden', structuredType !== 'mortality');
+    document.getElementById('report-operational-notes-label').textContent =
+      structuredType ? 'Observaciones (opcional)' : 'Observación / Detalle';
+    document.getElementById('report-operational-notes').value = '';
+    document.getElementById('report-feed-quantity').value = '';
+    document.getElementById('report-mortality-count').value = '';
+    document.getElementById('report-cycle-id').value = activeCycle?.id || '';
+    document.getElementById('report-population-note').textContent = activeCycle
+      ? `Conteo aproximado actual: ${Math.max(0, activeCycle.currentPopulation).toLocaleString('es-CO')} aves.`
+      : '';
+    if (structuredType === 'feed') {
+      const feedItems = db.inventoryItems.filter(item =>
+        item.farmId === shed.farmId && item.category === 'ALIMENTO' && item.stock > 0
+      );
+      document.getElementById('report-feed-item').innerHTML = feedItems.map(item =>
+        `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${item.stock} ${escapeHtml(item.unit)}</option>`
+      ).join('');
+      if (!feedItems.length) {
+        showToast('No hay alimento con stock disponible. Pide al administrador que registre la entrada en bodega.', 'alert');
+        pendingReportAction = null;
+        return;
+      }
+    }
+    const photoAllowed = ['operational', 'integral'].includes(
+      db.farms.find(farm => farm.id === shed.farmId)?.plan
+    );
+    document.getElementById('report-photo-section').classList.toggle('hidden', !photoAllowed);
+    document.getElementById('report-photo-plan-note').classList.toggle('hidden', photoAllowed);
+    if (!photoAllowed) resetReportPhoto();
     document.getElementById('report-modal-title').textContent = action.label;
     openModal('modal-report');
   }
@@ -1372,49 +2174,137 @@ async function triggerScanAction(idx) {
 async function submitDetailedReport(e) {
   e.preventDefault();
   if (!pendingReportAction) return;
-  const type = document.getElementById('report-type').value;
-  const notes = document.getElementById('report-notes').value.trim();
+  const reportType = getStructuredReportType(pendingReportAction.action);
+  const notes = document.getElementById('report-operational-notes').value.trim();
+  let actionLabel = `${pendingReportAction.action.label}: ${document.getElementById('report-type').value}`;
+  let operationalData = null;
+  if (reportType === 'feed') {
+    const item = db.inventoryItems.find(candidate =>
+      candidate.id === document.getElementById('report-feed-item').value
+    );
+    const quantity = Number(document.getElementById('report-feed-quantity').value);
+    const cycle = db.flockCycles.find(candidate =>
+      candidate.id === document.getElementById('report-cycle-id').value &&
+      candidate.shedId === pendingReportAction.shed.id && candidate.status === 'active'
+    );
+    if (!item || item.category !== 'ALIMENTO' || !cycle ||
+      !Number.isFinite(quantity) || quantity <= 0 || quantity > item.stock) {
+      showToast('Revisa el alimento, el lote activo y la cantidad disponible.', 'alert');
+      return;
+    }
+    actionLabel = `${pendingReportAction.action.label}: ${quantity} ${item.unit}`;
+    operationalData = {
+      type: 'feed',
+      cycle_id: cycle.id,
+      inventory_item_id: item.id,
+      quantity
+    };
+  } else if (reportType === 'mortality') {
+    const quantity = Number(document.getElementById('report-mortality-count').value);
+    const cycle = db.flockCycles.find(candidate =>
+      candidate.id === document.getElementById('report-cycle-id').value &&
+      candidate.shedId === pendingReportAction.shed.id && candidate.status === 'active'
+    );
+    if (!cycle || !Number.isInteger(quantity) || quantity < 1 ||
+      quantity > cycle.currentPopulation) {
+      showToast('Indica un número entero de aves dentro del conteo actual del lote.', 'alert');
+      return;
+    }
+    actionLabel = `${pendingReportAction.action.label}: ${quantity} aves`;
+    operationalData = {
+      type: 'mortality',
+      cycle_id: cycle.id,
+      quantity
+    };
+  }
   try {
-    await addLog(pendingReportAction.shed, `${pendingReportAction.action.label}: ${type}`, pendingReportAction.action.type, notes);
+    await addLog(
+      pendingReportAction.shed,
+      actionLabel,
+      pendingReportAction.action.type,
+      notes,
+      pendingReportAction.entryMethod,
+      operationalData
+    );
   } catch (error) {
     showToast(error.message, 'alert');
     return;
   }
-  document.getElementById('report-notes').value = '';
+  document.getElementById('report-operational-notes').value = '';
+  if (reportType) {
+    try {
+      await loadFlockData(pendingReportAction.shed.id);
+      renderShedDetail(pendingReportAction.shed);
+      if (reportType === 'feed') await loadFarmInventory(pendingReportAction.shed.farmId);
+    } catch (error) {
+      showToast(`El reporte se guardó, pero no se pudo actualizar el detalle: ${error.message}`, 'alert');
+    }
+  }
   pendingReportAction = null;
   closeModal('modal-report');
 }
 
-async function addLog(shed, action, type, notes) {
+async function addLog(shed, action, type, notes, entryMethod = 'qr', operationalData = null) {
   if (!supabaseClient) throw new Error('No hay conexión con Supabase.');
   if (!isActiveShed(shed) || !hasShedAccess(shed)) {
     throw new Error('Este galpón está archivado o tu cuenta ya no tiene acceso.');
   }
-  const coords = await getCurrentLocation();
-  let photoPath = null;
-  if (compressedReportPhoto) {
-    const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    photoPath = `${shed.farmId}/${shed.id}/${uniqueId}.jpg`;
-    const { error: uploadError } = await supabaseClient.storage
-      .from('report-evidence')
-      .upload(photoPath, compressedReportPhoto, { contentType: 'image/jpeg', upsert: false });
-    if (uploadError) throw new Error(`No se pudo subir la foto: ${uploadError.message}`);
+  const farm = db.farms.find(item => item.id === shed.farmId);
+  if (compressedReportPhoto && !['operational', 'integral'].includes(farm?.plan)) {
+    throw new Error('La evidencia fotográfica requiere el Plan Operativo o Integral.');
   }
-  const { data: report, error } = await supabaseClient.from('reports').insert({
-    farm_id: shed.farmId,
-    shed_id: shed.id,
-    action_label: action,
-    report_type: type,
+  const coords = await getCurrentLocation();
+  validateReportLocation(shed, coords, entryMethod);
+  const clientUuid = createClientUuid();
+  const record = {
+    clientUuid,
+    userId: currentUser.id,
+    farmId: shed.farmId,
+    shedId: shed.id,
+    action,
+    type,
     notes,
-    gps_latitude: coords.latitude,
-    gps_longitude: coords.longitude,
-    gps_accuracy_meters: coords.accuracy,
-    photo_path: photoPath
-  }).select('id, created_at, reporter_name, reporter_role').single();
-  if (error) throw new Error(`No se pudo guardar el reporte: ${error.message}`);
+    entryMethod,
+    operationalData,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    accuracy: coords.accuracy,
+    photo: compressedReportPhoto,
+    createdAt: new Date().toISOString(),
+    reporterName: `${currentUser.name} ${currentUser.lastName}`.trim(),
+    reporterRole: getRoleLabel(currentUser.role, currentUser.customRoleId)
+  };
+  if (navigator.onLine === false) {
+    if (!currentUser.featureMigrationStatus?.geofence) {
+      throw new Error('Aplica primero la migración de geocerca e idempotencia para guardar reportes offline.');
+    }
+    await savePendingReport(record);
+    pendingReports.push(record);
+    addQueuedReportToLog(record);
+    showToast('Reporte guardado en este dispositivo. Se sincronizará al recuperar conexión.');
+    return;
+  }
+
+  let report;
+  try {
+    report = await persistReportRecord(record);
+  } catch (error) {
+    if (!isRetryableReportError(error)) {
+      throw new Error(`No se pudo guardar el reporte: ${error.message}`);
+    }
+    if (!currentUser.featureMigrationStatus?.geofence) {
+      throw new Error('Se perdió la conexión y la base de datos aún no tiene soporte para sincronización segura. No se guardó el reporte.');
+    }
+    await savePendingReport(record);
+    pendingReports.push(record);
+    addQueuedReportToLog(record);
+    showToast('Conexión interrumpida. El reporte quedó guardado para sincronizarse automáticamente.');
+    return;
+  }
 
   db.logs.unshift({
     id: report.id,
+    clientUuid,
     farmId: shed.farmId,
     shedId: shed.id,
     shedName: shed.name,
@@ -1423,6 +2313,7 @@ async function addLog(shed, action, type, notes) {
     action,
     type,
     notes,
+    entryMethod,
     gps: `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)} (±${Math.round(coords.accuracy)} m)`,
     timestamp: formatReportTime(report.created_at)
   });
@@ -1478,6 +2369,11 @@ function openOrganizationProfile(organizationId) {
   document.getElementById('organization-detail-view').classList.add('view-transition');
   setTimeout(() => document.getElementById('organization-detail-view')?.classList.remove('view-transition'), 320);
   document.getElementById('organization-detail-title').textContent = organization.name;
+  const activeFarmCount = db.farms.filter(farm =>
+    farm.organizationId === organizationId && isActiveFarm(farm)
+  ).length;
+  document.getElementById('organization-farm-quota-status').textContent =
+    `Granjas activas: ${activeFarmCount} de ${organization.maxFarms || 1} contratadas`;
   const createFarmButton = document.getElementById('organization-create-farm-button');
   createFarmButton.classList.toggle('hidden', !(
     currentUser.role === 'super_admin' ||
@@ -1565,6 +2461,7 @@ function openFarmSheds(farmId) {
   const farm = db.farms.find(item => item.id === farmId);
   if (!isActiveFarm(farm) || !isFarmAdmin(currentUser, farm.id)) return;
   currentFarmDetailId = farm.id;
+  currentShedDetailId = null;
   saveNavigationState();
   currentUser.farmId = farm.id;
   const membership = currentUser.memberships?.find(item => item.farmId === farm.id);
@@ -1580,15 +2477,27 @@ function openFarmSheds(farmId) {
   document.getElementById('farm-detail-view').classList.remove('hidden');
   document.getElementById('farm-detail-view').classList.add('view-transition');
   setTimeout(() => document.getElementById('farm-detail-view')?.classList.remove('view-transition'), 320);
+  document.getElementById('farm-detail-main').classList.remove('hidden');
+  document.getElementById('farm-inventory-view').classList.add('hidden');
+  document.getElementById('shed-detail-view').classList.add('hidden');
   document.getElementById('farm-detail-title').textContent = farm.name;
   document.getElementById('farm-detail-create-shed').classList.toggle('hidden', !isFarmAdmin(currentUser, farm.id));
   document.getElementById('farm-detail-create-user').classList.toggle('hidden', !isFarmAdmin(currentUser, farm.id));
+  document.getElementById('farm-detail-inventory-button').classList.toggle('hidden', !canManageFarmInventory(farm.id));
   renderSheds();
+  if (db.featureMigrationStatus.flock) {
+    loadFarmFlockData(farm.id)
+      .then(() => {
+        if (currentFarmDetailId === farm.id) renderSheds();
+      })
+      .catch(error => showToast(error.message, 'alert'));
+  }
 }
 
 function closeFarmDetail() {
   const previousFarmId = currentFarmDetailId;
   currentFarmDetailId = null;
+  currentShedDetailId = null;
   const farmDetailView = document.getElementById('farm-detail-view');
   if (farmDetailView) farmDetailView.classList.add('hidden');
   if (currentOrganizationDetailId) {
@@ -1599,6 +2508,13 @@ function closeFarmDetail() {
   if (currentUser && previousFarmId) saveNavigationState();
 }
 
+function canManageFarmInventory(farmId) {
+  return isFarmAdmin(currentUser, farmId) ||
+    currentUser?.memberships?.some(item =>
+      item.farmId === farmId && item.canManageInventory === true
+    ) === true;
+}
+
 function renderSheds() {
   renderFarmCards();
   const sheds = db.sheds.filter(shed =>
@@ -1606,20 +2522,32 @@ function renderSheds() {
   );
   const grid = document.getElementById('sheds-grid');
   if (!grid) return;
-  grid.innerHTML = sheds.map(s => `
-    <article class="entity-card rounded-2xl glass-panel border border-white/10 space-y-4"
-      data-entity-id="${escapeHtml(s.id)}" ontouchstart="beginEntitySwipe(event)"
-      ontouchend="finishEntitySwipe(event, '${escapeHtml(s.id)}')">
+  grid.innerHTML = sheds.map(s => {
+    const activeCycle = db.flockCycles.find(cycle => cycle.shedId === s.id && cycle.status === 'active');
+    const flockSummary = db.featureMigrationStatus.flock
+      ? `<div class="flex items-center gap-2 rounded-xl border border-amber-300/15 bg-amber-300/5 px-3 py-2">
+          ${renderChickIllustration(activeCycle ? Math.min(1.45, 0.78 + activeCycle.ageDays / 70) : 0.62, 'flock-chick flock-chick-small', `${s.id}-card`)}
+          <div>
+            <p class="text-xs font-semibold text-amber-100">${activeCycle ? `${Math.max(0, activeCycle.currentPopulation).toLocaleString('es-CO')} pollitos aprox.` : '0 pollitos · Sin lote activo'}</p>
+            <p class="text-[10px] text-slate-400">${activeCycle ? `Lote ${escapeHtml(activeCycle.name)} · Día ${activeCycle.ageDays}` : 'Registra la llegada para iniciar el conteo'}</p>
+          </div>
+        </div>`
+      : '<p class="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[10px] text-slate-400">Conteo de pollitos disponible al activar los lotes.</p>';
+    return `
+    <article class="rounded-2xl glass-panel border border-white/10 space-y-4">
       <div class="p-5 space-y-4">
       <div class="flex items-start justify-between gap-2">
         <div>
           <h3 class="font-display font-bold text-white">${escapeHtml(s.name)}</h3>
-          <p class="text-[11px] text-slate-400">Código QR individual · monitoreo activo</p>
-          <button type="button" onclick="toggleEntityActions('${escapeHtml(s.id)}')" class="mt-2 text-xs text-blue-300 hover:text-white">Editar o archivar</button>
+          <p class="text-[11px] text-slate-400">Código QR individual · ${s.latitude === null ? 'GPS sin calibrar' : 'GPS calibrado'}</p>
         </div>
         <div id="qr-${escapeHtml(s.id)}" class="w-16 h-16 bg-white p-1 rounded-lg shrink-0" aria-label="Código QR de ${escapeHtml(s.name)}"></div>
       </div>
+      ${flockSummary}
       <div class="flex gap-2">
+        <button type="button" onclick="openShedDetail('${escapeHtml(s.id)}')" class="btn-primary flex-1 py-2 rounded-xl text-xs font-semibold squash-btn">
+          Abrir galpón
+        </button>
         <button onclick="openQrPreview('${escapeHtml(s.id)}')" class="btn-outline flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 squash-btn">
           <i data-lucide="eye" class="w-4 h-4"></i> Ver QR
         </button>
@@ -1628,12 +2556,14 @@ function renderSheds() {
         </button>
       </div>
       </div>
-      <div class="entity-actions flex justify-end gap-2 px-4 pb-4">
+      <div class="flex flex-wrap justify-end gap-2 px-4 pb-4">
+        <button type="button" onclick="calibrateShedLocation('${escapeHtml(s.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs">Calibrar GPS</button>
         <button type="button" onclick="editShed('${escapeHtml(s.id)}')" class="btn-secondary rounded-lg px-3 py-2 text-xs">Editar</button>
         <button type="button" onclick="archiveShed('${escapeHtml(s.id)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-amber-300">Archivar</button>
       </div>
     </article>
-  `).join('');
+  `;
+  }).join('');
 
   if (window.QRCode) {
     sheds.forEach(s => {
@@ -1642,6 +2572,450 @@ function renderSheds() {
     });
   }
   if (window.lucide) lucide.createIcons();
+}
+
+function openFarmInventory() {
+  const farm = db.farms.find(item => item.id === currentFarmDetailId);
+  if (!farm || !canManageFarmInventory(farm.id)) {
+    showToast('No tienes permiso para gestionar los insumos de esta granja.', 'alert');
+    return;
+  }
+  currentShedDetailId = null;
+  document.getElementById('farm-detail-main').classList.add('hidden');
+  document.getElementById('shed-detail-view').classList.add('hidden');
+  document.getElementById('farm-inventory-view').classList.remove('hidden');
+  document.getElementById('inventory-farm-title').textContent = `Insumos · ${farm.name}`;
+  saveNavigationState();
+  loadFarmInventory(farm.id);
+}
+
+function closeFarmSubpage() {
+  document.getElementById('farm-inventory-view').classList.add('hidden');
+  document.getElementById('farm-detail-main').classList.remove('hidden');
+  saveNavigationState();
+}
+
+function closeShedDetail() {
+  currentShedDetailId = null;
+  document.getElementById('shed-detail-view').classList.add('hidden');
+  document.getElementById('farm-detail-main').classList.remove('hidden');
+  renderSheds();
+  saveNavigationState();
+}
+
+async function openShedDetail(shedId) {
+  const shed = db.sheds.find(item => item.id === shedId);
+  if (!shed || shed.farmId !== currentFarmDetailId || !hasShedAccess(shed)) {
+    showToast('No tienes acceso a este galpón.', 'alert');
+    return;
+  }
+  currentShedDetailId = shed.id;
+  document.getElementById('farm-detail-main').classList.add('hidden');
+  document.getElementById('farm-inventory-view').classList.add('hidden');
+  document.getElementById('shed-detail-view').classList.remove('hidden');
+  document.getElementById('shed-detail-title').textContent = shed.name;
+  document.getElementById('shed-detail-location').textContent = shed.latitude === null
+    ? 'Ubicación GPS pendiente de calibración.'
+    : `Geocerca activa: radio de ${shed.radiusMeters} m.`;
+  document.getElementById('shed-detail-qr').onclick = () => openQrPreview(shed.id);
+  document.getElementById('shed-detail-calibrate').classList.toggle('hidden', !isFarmAdmin(currentUser, shed.farmId));
+  document.getElementById('shed-detail-calibrate').onclick = () => calibrateShedLocation(shed.id);
+  document.getElementById('shed-detail-metrics-button').classList.toggle('hidden', !isManagementUser());
+  const allowedActions = getCurrentUserScanActions().map(action => action.label);
+  const farmPlan = db.farms.find(farm => farm.id === shed.farmId)?.plan;
+  document.getElementById('shed-detail-feed-button').classList.toggle('hidden',
+    !allowedActions.includes('Suministro de alimento / concentrado') ||
+    !['operational', 'integral'].includes(farmPlan));
+  document.getElementById('shed-detail-mortality-button').classList.toggle('hidden',
+    !allowedActions.includes('Retiro y conteo de mortalidad'));
+  renderShedDetail(shed);
+  saveNavigationState();
+  const loadResults = await Promise.allSettled([
+    loadFarmInventory(shed.farmId, { refreshShedDetail: true }),
+    loadFlockData(shed.id).then(() => renderShedDetail(shed))
+  ]);
+  loadResults.filter(result => result.status === 'rejected')
+    .forEach(result => showToast(result.reason.message, 'alert'));
+}
+
+function renderShedDetail(shed) {
+  if (!shed) return;
+  renderFlockDetail(shed);
+  const reportLimit = Number(document.getElementById('shed-detail-report-count')?.value) || 5;
+  const movementLimit = Number(document.getElementById('shed-detail-movement-count')?.value) || 5;
+  const reports = db.logs.filter(log => log.shedId === shed.id).slice(0, reportLimit);
+  document.getElementById('shed-detail-reports').innerHTML = reports.length
+    ? reports.map(report => `<article class="rounded-xl border border-white/10 bg-white/5 p-3">
+        <p class="text-sm font-semibold text-white">${escapeHtml(report.action)}</p>
+        <p class="mt-1 text-xs text-slate-300">${escapeHtml(report.notes || 'Sin detalle adicional.')}</p>
+        <p class="mt-1 text-[11px] text-slate-400">${escapeHtml(report.timestamp)} · ${escapeHtml(report.userName)}</p>
+      </article>`).join('')
+    : '<p class="text-xs text-slate-400">Este galpón aún no tiene reportes en la bitácora reciente.</p>';
+  const movements = db.inventoryMovements.filter(item => item.shedId === shed.id).slice(0, movementLimit);
+  document.getElementById('shed-detail-movements').innerHTML = movements.length
+    ? movements.map(movement => `<article class="rounded-xl border border-white/10 bg-white/5 p-3">
+        <p class="text-sm font-semibold text-white">${escapeHtml(movement.itemName)} · ${escapeHtml(movement.quantity)} ${escapeHtml(movement.unit)}</p>
+        <p class="mt-1 text-xs text-slate-300">${escapeHtml(movement.label)}${movement.notes ? ` · ${escapeHtml(movement.notes)}` : ''}</p>
+        <p class="mt-1 text-[11px] text-slate-400">${escapeHtml(formatReportTime(movement.createdAt))}</p>
+      </article>`).join('')
+    : '<p class="text-xs text-slate-400">Aún no hay insumos trasladados o utilizados en este galpón.</p>';
+}
+
+async function loadFarmInventory(farmId, { refreshShedDetail = false } = {}) {
+  const note = document.getElementById('inventory-permission-note');
+  const itemForm = document.getElementById('inventory-item-form');
+  const movementForm = document.getElementById('inventory-movement-form');
+  const canManage = canManageFarmInventory(farmId);
+  itemForm.classList.toggle('hidden', !canManage);
+  movementForm.classList.toggle('hidden', !canManage);
+  note.classList.add('hidden');
+  const itemColumns = db.featureMigrationStatus.flock
+    ? 'id, farm_id, name, category, unit, stock_actual, stock_minimo, barcode, description, supplier'
+    : 'id, farm_id, name, category, unit, stock_actual, stock_minimo';
+  const [{ data: items, error: itemError }, { data: movements, error: movementError }] = await Promise.all([
+    supabaseClient.from('farm_inventory_items').select(itemColumns)
+      .eq('farm_id', farmId).order('name'),
+    supabaseClient.from('farm_inventory_movements')
+      .select('id, farm_id, item_id, shed_id, movement_type, quantity, notes, created_at')
+      .eq('farm_id', farmId).order('created_at', { ascending: false }).limit(500)
+  ]);
+  const error = itemError || movementError;
+  if (error) {
+    db.featureMigrationStatus.inventory = false;
+    note.textContent = 'El inventario requiere la migración de Supabase que agrega tablas, permisos y registro de movimientos.';
+    note.classList.remove('hidden');
+    document.getElementById('inventory-items-list').replaceChildren();
+    document.getElementById('inventory-movements-list').replaceChildren();
+    if (refreshShedDetail) renderShedDetail(db.sheds.find(item => item.id === currentShedDetailId));
+    showToast(`No se pudo cargar inventario: ${error.message}`, 'alert');
+    return false;
+  }
+
+  const itemMap = new Map((items || []).map(item => [item.id, item]));
+  db.inventoryItems = (items || []).map(item => ({
+    id: item.id,
+    farmId: item.farm_id,
+    name: item.name,
+    category: item.category,
+    unit: item.unit,
+    stock: Number(item.stock_actual),
+    minimum: Number(item.stock_minimo),
+    barcode: item.barcode || '',
+    description: item.description || '',
+    supplier: item.supplier || ''
+  }));
+  const movementLabels = {
+    ENTRADA_BODEGA: 'Entrada a bodega',
+    TRASLADO_GALPON: 'Traslado a galpón',
+    CONSUMO_GALPON: 'Consumo en galpón',
+    PERDIDA_DANO: 'Pérdida o daño',
+    DEVOLUCION_LONAS: 'Devolución de lonas'
+  };
+  db.inventoryMovements = (movements || []).map(movement => {
+    const item = itemMap.get(movement.item_id);
+    const shed = db.sheds.find(candidate => candidate.id === movement.shed_id);
+    return {
+      id: movement.id,
+      farmId: movement.farm_id,
+      itemId: movement.item_id,
+      itemName: item?.name || 'Insumo',
+      unit: item?.unit || '',
+      shedId: movement.shed_id,
+      shedName: shed?.name || '',
+      type: movement.movement_type,
+      label: movementLabels[movement.movement_type] || movement.movement_type,
+      quantity: movement.quantity,
+      notes: movement.notes,
+      createdAt: movement.created_at
+    };
+  });
+  renderInventoryData(farmId);
+  if (refreshShedDetail) renderShedDetail(db.sheds.find(item => item.id === currentShedDetailId));
+  return true;
+}
+
+function renderInventoryData(farmId) {
+  const items = db.inventoryItems.filter(item => item.farmId === farmId);
+  const canManage = canManageFarmInventory(farmId);
+  const categoryLabels = {
+    ALIMENTO: 'Alimento',
+    VETERINARIO: 'Veterinario o medicina',
+    VACUNA: 'Vacunas',
+    LIMPIEZA: 'Limpieza',
+    BIOSEGURIDAD: 'Bioseguridad',
+    EQUIPO: 'Equipo',
+    REPUESTO: 'Repuestos',
+    CAMA: 'Cama y material de piso',
+    OTRO: 'Otro'
+  };
+  const itemList = document.getElementById('inventory-items-list');
+  itemList.innerHTML = items.length
+    ? items.map(item => `<article class="flex flex-wrap items-center justify-between gap-2 rounded-xl border ${item.stock <= item.minimum ? 'border-amber-400/40' : 'border-white/10'} bg-white/5 p-3">
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold text-white">${escapeHtml(item.name)}</p>
+          <p class="text-[11px] text-slate-400">${escapeHtml(categoryLabels[item.category] || item.category)} · mínimo ${item.minimum} ${escapeHtml(item.unit)}${item.barcode ? ` · Código ${escapeHtml(item.barcode)}` : ''}</p>
+          ${item.description ? `<p class="mt-1 text-[11px] text-slate-400">${escapeHtml(item.description)}</p>` : ''}
+          ${item.supplier ? `<p class="mt-1 text-[11px] text-slate-500">Proveedor: ${escapeHtml(item.supplier)}</p>` : ''}
+        </div>
+        <div class="flex items-center gap-2">
+          <strong class="${item.stock <= item.minimum ? 'text-amber-300' : 'text-emerald-300'}">${item.stock} ${escapeHtml(item.unit)}</strong>
+          ${canManage ? `<button type="button" onclick="openEditInventoryItem('${escapeHtml(item.id)}')" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px]">Editar</button>` : ''}
+        </div>
+      </article>`).join('')
+    : '<p class="text-xs text-slate-400">No hay insumos registrados en esta granja.</p>';
+
+  const itemSelect = document.getElementById('inventory-movement-item');
+  itemSelect.innerHTML = items.map(item =>
+    `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${item.stock} ${escapeHtml(item.unit)}</option>`
+  ).join('');
+  document.getElementById('inventory-movement-form').classList.toggle('hidden',
+    !canManageFarmInventory(farmId) || !items.length);
+
+  const movements = db.inventoryMovements.filter(item => item.farmId === farmId);
+  document.getElementById('inventory-movements-list').innerHTML = movements.length
+    ? movements.map(movement => `<article class="rounded-xl border border-white/10 bg-white/5 p-3">
+        <div class="flex flex-wrap justify-between gap-2"><p class="text-sm font-semibold text-white">${escapeHtml(movement.itemName)} · ${escapeHtml(movement.quantity)} ${escapeHtml(movement.unit)}</p><span class="text-[11px] text-slate-400">${escapeHtml(formatReportTime(movement.createdAt))}</span></div>
+        <p class="mt-1 text-xs text-slate-300">${escapeHtml(movement.label)}${movement.shedName ? ` · ${escapeHtml(movement.shedName)}` : ''}${movement.notes ? ` · ${escapeHtml(movement.notes)}` : ''}</p>
+      </article>`).join('')
+    : '<p class="text-xs text-slate-400">Aún no hay movimientos de inventario.</p>';
+}
+
+async function startBarcodeScan(targetInputId = 'inventory-item-barcode') {
+  if (!db.featureMigrationStatus.flock) {
+    showToast('El escaneo de códigos requiere la actualización de insumos.', 'alert');
+    return;
+  }
+  if (!window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) {
+    showToast('No se pudo cargar el lector de códigos. Escribe el código en el campo.', 'alert');
+    return;
+  }
+  if (activeQrScanner) await stopQrScan();
+  const supported = window.Html5QrcodeSupportedFormats;
+  const formats = ['EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'CODE_128', 'CODE_39', 'ITF']
+    .map(name => supported[name])
+    .filter(format => format !== undefined);
+  if (!formats.length) {
+    showToast('Este navegador no ofrece formatos de código compatibles. Puedes escribirlo manualmente.', 'alert');
+    return;
+  }
+  openModal('modal-barcode-scan');
+  document.getElementById('barcode-scan-status').textContent = 'Solicitando permiso para usar la cámara…';
+  const scanner = new Html5Qrcode('barcode-reader', { formatsToSupport: formats, verbose: false });
+  activeBarcodeScanner = scanner;
+  try {
+    await scanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 280, height: 140 } },
+      async decodedText => {
+        if (activeBarcodeScanner !== scanner) return;
+        const barcode = decodedText.trim();
+        await stopBarcodeScan();
+        if (!barcode) return;
+        document.getElementById(targetInputId).value = barcode;
+        closeModal('modal-barcode-scan');
+        showToast('Código leído. Guarda el insumo para conservarlo.');
+      },
+      () => {}
+    );
+    document.getElementById('barcode-scan-status').textContent = 'Apunta la cámara al código de barras del producto.';
+  } catch (error) {
+    activeBarcodeScanner = null;
+    document.getElementById('barcode-scan-status').textContent =
+      error instanceof Error ? `No se pudo abrir la cámara: ${error.message}` : 'No se pudo abrir la cámara.';
+    showToast('No se pudo abrir la cámara. Puedes escribir el código manualmente.', 'alert');
+  }
+}
+
+async function stopBarcodeScan() {
+  const scanner = activeBarcodeScanner;
+  activeBarcodeScanner = null;
+  if (scanner) {
+    try {
+      if (scanner.isScanning) await scanner.stop();
+      scanner.clear();
+    } catch (error) {
+      showToast(`No se pudo cerrar el lector: ${error.message}`, 'alert');
+    }
+  }
+  closeModal('modal-barcode-scan');
+}
+
+function openEditInventoryItem(itemId) {
+  const item = db.inventoryItems.find(candidate => candidate.id === itemId);
+  if (!item || !canManageFarmInventory(item.farmId)) {
+    showToast('No tienes permiso para editar este insumo.', 'alert');
+    return;
+  }
+  document.getElementById('edit-inventory-item-id').value = item.id;
+  document.getElementById('edit-inventory-item-name').value = item.name;
+  document.getElementById('edit-inventory-item-category').value = item.category;
+  document.getElementById('edit-inventory-item-unit').value = item.unit;
+  document.getElementById('edit-inventory-item-minimum').value = String(item.minimum);
+  document.getElementById('edit-inventory-item-barcode').value = item.barcode;
+  document.getElementById('edit-inventory-item-description').value = item.description;
+  document.getElementById('edit-inventory-item-supplier').value = item.supplier;
+  openModal('modal-edit-inventory-item');
+}
+
+async function saveInventoryItem(event) {
+  event.preventDefault();
+  const itemId = document.getElementById('edit-inventory-item-id').value;
+  const item = db.inventoryItems.find(candidate => candidate.id === itemId);
+  if (!item || !canManageFarmInventory(item.farmId)) {
+    showToast('No tienes permiso para editar este insumo.', 'alert');
+    return;
+  }
+  const category = document.getElementById('edit-inventory-item-category').value;
+  const barcode = document.getElementById('edit-inventory-item-barcode').value.trim();
+  const description = document.getElementById('edit-inventory-item-description').value.trim();
+  const supplier = document.getElementById('edit-inventory-item-supplier').value.trim();
+  if (!db.featureMigrationStatus.flock && (
+    barcode || description || supplier ||
+    !['ALIMENTO', 'VETERINARIO', 'EQUIPO', 'OTRO'].includes(category)
+  )) {
+    showToast('Aplica la actualización de insumos para guardar estos datos adicionales.', 'alert');
+    return;
+  }
+  const changes = {
+    name: document.getElementById('edit-inventory-item-name').value.trim(),
+    category,
+    unit: document.getElementById('edit-inventory-item-unit').value.trim(),
+    stock_minimo: Number(document.getElementById('edit-inventory-item-minimum').value)
+  };
+  if (db.featureMigrationStatus.flock) {
+    changes.barcode = barcode || null;
+    changes.description = description;
+    changes.supplier = supplier;
+  }
+  const { data, error } = await supabaseClient.from('farm_inventory_items')
+    .update(changes).eq('id', item.id).eq('farm_id', item.farmId)
+    .select('id').maybeSingle();
+  if (error) {
+    showToast(`No se pudo actualizar el insumo: ${error.message}`, 'alert');
+    return;
+  }
+  if (!data) {
+    showToast('No se actualizó el insumo. Revisa que siga activo y tengas permiso.', 'alert');
+    return;
+  }
+  closeModal('modal-edit-inventory-item');
+  await loadFarmInventory(item.farmId);
+  showToast('Insumo actualizado.');
+}
+
+async function createInventoryItem(event) {
+  event.preventDefault();
+  const farmId = currentFarmDetailId;
+  if (!farmId || !canManageFarmInventory(farmId)) {
+    showToast('No tienes permiso para crear insumos en esta granja.', 'alert');
+    return;
+  }
+  const category = document.getElementById('inventory-item-category').value;
+  const barcode = document.getElementById('inventory-item-barcode').value.trim();
+  const description = document.getElementById('inventory-item-description').value.trim();
+  const supplier = document.getElementById('inventory-item-supplier').value.trim();
+  if ((!db.featureMigrationStatus.flock && (
+    barcode || description || supplier ||
+    !['ALIMENTO', 'VETERINARIO', 'EQUIPO', 'OTRO'].includes(category)
+  ))) {
+    showToast('Aplica la actualización de insumos para guardar código de barras y estos datos adicionales.', 'alert');
+    return;
+  }
+  const itemPayload = {
+    farm_id: farmId,
+    name: document.getElementById('inventory-item-name').value.trim(),
+    category,
+    unit: document.getElementById('inventory-item-unit').value.trim(),
+    stock_minimo: Number(document.getElementById('inventory-item-minimum').value)
+  };
+  if (db.featureMigrationStatus.flock) {
+    itemPayload.barcode = barcode || null;
+    itemPayload.description = description;
+    itemPayload.supplier = supplier;
+  }
+  const itemColumns = db.featureMigrationStatus.flock
+    ? 'id, farm_id, name, category, unit, stock_actual, stock_minimo, barcode, description, supplier'
+    : 'id, farm_id, name, category, unit, stock_actual, stock_minimo';
+  const { data, error } = await supabaseClient.from('farm_inventory_items')
+    .insert(itemPayload).select(itemColumns).single();
+  if (error) {
+    showToast(`No se pudo crear el insumo: ${error.message}`, 'alert');
+    return;
+  }
+  document.getElementById('inventory-item-form').reset();
+  document.getElementById('inventory-item-unit').value = 'unidades';
+  await loadFarmInventory(farmId);
+  showToast(`Insumo "${data.name}" creado. Registra una entrada para cargar el stock inicial.`);
+}
+
+async function registerInventoryMovement(event) {
+  event.preventDefault();
+  const farmId = currentFarmDetailId;
+  if (!farmId || !canManageFarmInventory(farmId)) {
+    showToast('No tienes permiso para registrar movimientos de inventario.', 'alert');
+    return;
+  }
+  const type = document.getElementById('inventory-movement-type').value;
+  if (type !== 'ENTRADA_BODEGA') {
+    showToast('Desde la bodega solo se pueden agregar existencias. Registra el consumo desde el galpón o el lector QR.', 'alert');
+    return;
+  }
+  const { error } = await supabaseClient.from('farm_inventory_movements').insert({
+    client_uuid: createClientUuid(),
+    farm_id: farmId,
+    item_id: document.getElementById('inventory-movement-item').value,
+    shed_id: null,
+    movement_type: type,
+    quantity: Number(document.getElementById('inventory-movement-quantity').value),
+    notes: document.getElementById('inventory-movement-notes').value.trim(),
+    registered_by: currentUser.id
+  });
+  if (error) {
+    showToast(`No se pudo guardar el movimiento: ${error.message}`, 'alert');
+    return;
+  }
+  document.getElementById('inventory-movement-form').reset();
+  await loadFarmInventory(farmId);
+  showToast('Movimiento de inventario guardado.');
+}
+
+async function captureNewShedLocation() {
+  const status = document.getElementById('new-shed-gps-status');
+  try {
+    const coords = await getCurrentLocation();
+    if (coords.accuracy > 65) throw new Error('La precisión del GPS es insuficiente. Inténtalo desde el galpón con mejor señal.');
+    document.getElementById('new-shed-latitude').value = String(coords.latitude);
+    document.getElementById('new-shed-longitude').value = String(coords.longitude);
+    status.textContent = `Ubicación guardada en este formulario (±${Math.round(coords.accuracy)} m).`;
+  } catch (error) {
+    status.textContent = error.message;
+    showToast(error.message, 'alert');
+  }
+}
+
+async function calibrateShedLocation(shedId) {
+  const shed = db.sheds.find(item => item.id === shedId);
+  if (!shed || !isFarmAdmin(currentUser, shed.farmId)) return;
+  if (!db.featureMigrationStatus.geofence) {
+    showToast('Aplica primero la migración de geocerca en Supabase.', 'alert');
+    return;
+  }
+  try {
+    const coords = await getCurrentLocation();
+    if (coords.accuracy > 65) throw new Error('La precisión del GPS es insuficiente. Inténtalo de nuevo desde el galpón.');
+    const { error } = await supabaseClient.from('sheds')
+      .update({ latitude: coords.latitude, longitude: coords.longitude, radius_meters: 30 })
+      .eq('id', shed.id);
+    if (error) throw error;
+    shed.latitude = coords.latitude;
+    shed.longitude = coords.longitude;
+    shed.radiusMeters = 30;
+    document.getElementById('shed-detail-location').textContent = 'Geocerca activa: radio de 30 m.';
+    renderSheds();
+    showToast(`Ubicación GPS calibrada para ${shed.name}.`);
+  } catch (error) {
+    showToast(`No se pudo calibrar el galpón: ${error.message}`, 'alert');
+  }
 }
 
 function beginEntitySwipe(event) {
@@ -1883,16 +3257,36 @@ async function createShed(e) {
     showToast('Selecciona una granja administrada por tu cuenta.', 'alert');
     return;
   }
+  const latitude = document.getElementById('new-shed-latitude').value;
+  const longitude = document.getElementById('new-shed-longitude').value;
+  const shedPayload = { farm_id: farmId, name };
+  if (db.featureMigrationStatus.geofence && latitude && longitude) {
+    shedPayload.latitude = Number(latitude);
+    shedPayload.longitude = Number(longitude);
+    shedPayload.radius_meters = 30;
+  }
   const { data, error } = await supabaseClient.from('sheds')
-    .insert({ farm_id: farmId, name })
+    .insert(shedPayload)
     .select('id, farm_id, name, qr_token')
     .single();
   if (error) {
     showToast(`No se pudo crear el galpón: ${error.message}`, 'alert');
     return;
   }
-  db.sheds.push({ id: data.id, farmId: data.farm_id, name: data.name, qrToken: data.qr_token });
+  db.sheds.push({
+    id: data.id,
+    farmId: data.farm_id,
+    name: data.name,
+    qrToken: data.qr_token,
+    latitude: shedPayload.latitude ?? null,
+    longitude: shedPayload.longitude ?? null,
+    radiusMeters: 30
+  });
   document.getElementById('new-shed-name').value = '';
+  document.getElementById('new-shed-latitude').value = '';
+  document.getElementById('new-shed-longitude').value = '';
+  document.getElementById('new-shed-gps-status').textContent =
+    'Opcional al crear. Sin ubicación calibrada, el registro manual quedará bloqueado.';
   closeModal('modal-new-shed');
   populateFiltersAndSelects();
   renderSheds();
@@ -1987,32 +3381,77 @@ function loadImageData(src) {
   });
 }
 
-function shareWhatsApp() {
-  const latest = db.logs[0];
-  if (!latest) {
-    showToast('No hay reportes recientes para compartir.', 'alert');
+function shareLogWhatsApp(logId) {
+  const report = db.logs.find(item => item.id === logId);
+  if (!report) {
+    showToast('No se encontró el reporte que deseas compartir.', 'alert');
     return;
   }
-  const farm = db.farms.find(item => item.id === latest.farmId);
+  const farm = db.farms.find(item => item.id === report.farmId);
   const organization = db.organizations.find(item => item.id === farm?.organizationId);
   const msg = [
-    '*Reporte MACK CONTROL AGRO:*',
-    '',
+    '*Reporte MACK CONTROL AGRO*',
     `*Avícola:* ${organization?.name || 'No especificada'}`,
     `*Granja:* ${farm?.name || 'No especificada'}`,
-    `*Galpón:* ${latest.shedName}`,
+    `*Galpón:* ${report.shedName}`,
     '',
-    `*${latest.action}:* ${latest.notes || 'Sin detalle adicional.'}`,
-    '',
-    `*Fecha y hora:* ${latest.timestamp}`
+    `*${report.action}:* ${report.notes || 'Sin detalle adicional.'}`,
+    `*Fecha y hora:* ${report.timestamp}`,
+    `*Registrado por:* ${report.userName} (${report.userRole})`
   ].join('\n');
-  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+}
+
+function renderRolePreview() {
+  const panel = document.getElementById('role-preview-panel');
+  if (!panel) return;
+  const isSuperAdmin = currentUser?.role === 'super_admin';
+  panel.classList.toggle('hidden', !isSuperAdmin);
+  if (!isSuperAdmin) return;
+
+  const roleLabels = {
+    organization_owner: 'Dueño de avícola',
+    gerente_general: 'Gerente general',
+    gerente_regional: 'Gerente regional',
+    supervisor: 'Supervisor',
+    organization_admin: 'Administrador de avícola',
+    farm_admin: 'Administrador de granja',
+    ...Object.fromEntries(ALL_ROLES.map(role => [role.id, role.label]))
+  };
+  const roleIds = [
+    'organization_owner', 'gerente_general', 'gerente_regional', 'supervisor', 'organization_admin',
+    'farm_admin', ...ALL_ROLES.map(role => role.id)
+  ];
+  document.getElementById('role-preview-users').innerHTML = roleIds.map(roleId => `
+    <div class="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
+      <span class="text-xs text-slate-200">${escapeHtml(roleLabels[roleId])}</span>
+      <span class="text-[10px] text-slate-500">Usuario DEMO</span>
+    </div>
+  `).join('');
+
+  const roleId = document.getElementById('role-preview-select').value;
+  let actionLabels = [];
+  if (['gerente_general', 'gerente_regional', 'supervisor'].includes(roleId)) {
+    actionLabels = ['Ver métricas asignadas', 'Filtrar granja y galpón', 'Descargar reportes'];
+  } else if (roleId === 'organization_owner' || roleId === 'organization_admin') {
+    actionLabels = ['Administrar granjas y accesos', 'Revisar reportes de la avícola'];
+  } else if (roleId === 'farm_admin') {
+    actionLabels = ['Administrar galpones e insumos', 'Revisar y descargar reportes'];
+  } else if (roleId === 'personalizado') {
+    actionLabels = ['Ronda sin novedad', 'Registrar suministro de alimento', 'Revisar sanidad del lote'];
+  } else {
+    actionLabels = (ROLE_ACTIONS[roleId] || []).map(action => action.label);
+  }
+  document.getElementById('role-preview-actions').innerHTML = actionLabels.length
+    ? actionLabels.map(label => `<button type="button" disabled class="cursor-not-allowed rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs text-slate-300 opacity-75">${escapeHtml(label)}</button>`).join('')
+    : '<p class="text-xs text-slate-400">Este rol no tiene acciones en la vista previa.</p>';
 }
 
 function renderAdminPanel() {
   const superPanel = document.getElementById('superadmin-panel');
   const isSuper = currentUser.role === 'super_admin';
   superPanel.classList.toggle('hidden', !isSuper);
+  renderRolePreview();
 
   const farmSelect = document.getElementById('admin-farm-select');
   const organizationSelect = document.getElementById('admin-organization-select');
@@ -2025,6 +3464,19 @@ function renderAdminPanel() {
     ? farmSelect.value
     : accessibleFarms.find(item => item.id === currentUser.farmId)?.id || accessibleFarms[0]?.id;
   const farm = accessibleFarms.find(item => item.id === selectedFarmId) || accessibleFarms[0];
+  const selectedOrganization = db.organizations.find(item => item.id === organizationSelect?.value);
+  const activeOrganizationFarms = selectedOrganization
+    ? db.farms.filter(item => item.organizationId === selectedOrganization.id && isActiveFarm(item)).length
+    : 0;
+  document.getElementById('admin-quota-controls').classList.toggle('hidden', !isSuper);
+  if (selectedOrganization) {
+    document.getElementById('admin-farm-quota').value = String(selectedOrganization.maxFarms || 1);
+    document.getElementById('admin-farm-quota-summary').textContent =
+      `${activeOrganizationFarms} de ${selectedOrganization.maxFarms || 1} granjas activas`;
+  } else {
+    document.getElementById('admin-farm-quota').value = '';
+    document.getElementById('admin-farm-quota-summary').textContent = 'Selecciona una avícola.';
+  }
   document.getElementById('admin-scope-selector').classList.toggle('hidden', accessibleFarms.length < 2);
   const planControls = document.getElementById('admin-plan-controls');
   planControls.classList.toggle('opacity-50', !farm);
@@ -2055,6 +3507,458 @@ function renderAdminPanel() {
   }
 
   if (window.lucide) lucide.createIcons();
+}
+
+function populateMetricsFilters() {
+  const organizationSelect = document.getElementById('metrics-organization');
+  const farmSelect = document.getElementById('metrics-farm');
+  const shedSelect = document.getElementById('metrics-shed');
+  const previousOrganization = organizationSelect.value || 'all';
+  const previousFarm = farmSelect.value || 'all';
+  const previousShed = shedSelect.value || 'all';
+  const accessibleFarmIds = new Set(getAccessibleFarmIds());
+  const accessibleFarms = db.farms.filter(farm =>
+    accessibleFarmIds.has(farm.id) && isActiveFarm(farm)
+  );
+  const organizationIds = new Set(accessibleFarms.map(farm => farm.organizationId));
+  const organizations = db.organizations.filter(organization =>
+    organizationIds.has(organization.id) && isActiveOrganization(organization)
+  );
+  organizationSelect.innerHTML = `<option value="all">Todas mis avícolas</option>` +
+    organizations.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  organizationSelect.value = organizations.some(item => item.id === previousOrganization)
+    ? previousOrganization
+    : 'all';
+  const scopedFarms = accessibleFarms.filter(farm =>
+    organizationSelect.value === 'all' || farm.organizationId === organizationSelect.value
+  );
+  farmSelect.innerHTML = `<option value="all">Todas las granjas</option>` +
+    scopedFarms.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  farmSelect.value = scopedFarms.some(item => item.id === previousFarm) ? previousFarm : 'all';
+  const scopedFarmIds = new Set(scopedFarms.filter(item =>
+    farmSelect.value === 'all' || item.id === farmSelect.value
+  ).map(item => item.id));
+  const sheds = db.sheds.filter(shed => scopedFarmIds.has(shed.farmId) && isActiveShed(shed));
+  shedSelect.innerHTML = `<option value="all">Todos los galpones</option>` +
+    sheds.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  shedSelect.value = sheds.some(item => item.id === previousShed) ? previousShed : 'all';
+}
+
+async function loadMetrics() {
+  if (!currentUser || !isManagementUser(currentUser)) return;
+  const requestId = ++metricsRequestSequence;
+  populateMetricsFilters();
+  const status = document.getElementById('metrics-status');
+  status.textContent = 'Cargando reportes del período…';
+  const month = document.getElementById('metrics-month');
+  if (!month.value) {
+    const now = new Date();
+    month.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+  const [year, monthNumber] = month.value.split('-').map(Number);
+  const start = new Date(year, monthNumber - 1, 1);
+  const end = new Date(year, monthNumber, 1);
+  const accessibleFarmIds = new Set(getAccessibleFarmIds());
+  let farmIds = db.farms.filter(farm =>
+    accessibleFarmIds.has(farm.id) && isActiveFarm(farm) &&
+    (document.getElementById('metrics-organization').value === 'all' ||
+      farm.organizationId === document.getElementById('metrics-organization').value) &&
+    (document.getElementById('metrics-farm').value === 'all' ||
+      farm.id === document.getElementById('metrics-farm').value)
+  ).map(farm => farm.id);
+  const selectedShedId = document.getElementById('metrics-shed').value;
+  if (selectedShedId !== 'all') {
+    const selectedShed = db.sheds.find(shed => shed.id === selectedShedId);
+    farmIds = selectedShed ? farmIds.filter(id => id === selectedShed.farmId) : [];
+  }
+  if (!farmIds.length) {
+    metricsRows = [];
+    metricsInventoryRows = [];
+    metricsFlockRows = [];
+    metricsLowStockCount = null;
+    renderMetrics();
+    status.textContent = 'No hay granjas activas dentro de este filtro.';
+    return;
+  }
+  const reportColumns = 'id, farm_id, shed_id, action_label, report_type, notes, reporter_name, reporter_role, gps_latitude, gps_longitude, gps_accuracy_meters, created_at' +
+    (currentUser.featureMigrationStatus?.reportData ? ', operational_data' : '');
+  let query = supabaseClient.from('reports')
+    .select(reportColumns)
+    .in('farm_id', farmIds)
+    .gte('created_at', start.toISOString())
+    .lt('created_at', end.toISOString())
+    .order('created_at', { ascending: false })
+    .limit(5000);
+  if (selectedShedId !== 'all') query = query.eq('shed_id', selectedShedId);
+  const { data: reports, error: reportsError } = await query;
+  if (requestId !== metricsRequestSequence) return;
+  if (reportsError) {
+    metricsRows = [];
+    metricsInventoryRows = [];
+    metricsFlockRows = [];
+    metricsLowStockCount = null;
+    renderMetrics();
+    status.textContent = `No se pudieron cargar las métricas: ${reportsError.message}`;
+    return;
+  }
+  metricsRows = (reports || []).map(report => {
+    const shed = db.sheds.find(item => item.id === report.shed_id);
+    const farm = db.farms.find(item => item.id === report.farm_id);
+    const organization = db.organizations.find(item => item.id === farm?.organizationId);
+    return {
+      id: report.id,
+      farmId: report.farm_id,
+      farmName: farm?.name || 'Granja',
+      organizationName: organization?.name || 'Avícola',
+      shedId: report.shed_id,
+      shedName: shed?.name || 'Galpón',
+      action: report.action_label,
+      notes: report.notes,
+      operationalData: report.operational_data || {},
+      reporter: report.reporter_name,
+      role: getRoleLabel(report.reporter_role),
+      createdAt: report.created_at,
+      type: report.action_label.toLowerCase().includes('novedad') ||
+        report.action_label.toLowerCase().includes('incidente') ? 'Novedad' : 'Operativo'
+    };
+  });
+  metricsInventoryRows = [];
+  metricsFlockRows = [];
+  let inventoryNotice = '';
+  if (db.featureMigrationStatus.inventory) {
+    const movementColumns = 'id, farm_id, item_id, shed_id, movement_type, quantity, notes, created_at' +
+      (db.featureMigrationStatus.flock ? ', report_id' : '');
+    let movementQuery = supabaseClient.from('farm_inventory_movements')
+      .select(movementColumns)
+      .in('farm_id', farmIds)
+      .gte('created_at', start.toISOString())
+      .lt('created_at', end.toISOString())
+      .order('created_at', { ascending: false })
+      .limit(5000);
+    if (selectedShedId !== 'all') movementQuery = movementQuery.eq('shed_id', selectedShedId);
+    const { data: movements, error: movementError } = await movementQuery;
+    if (movementError) {
+      if (isMissingMigrationColumn(movementError) ||
+        /does not exist|not found|schema cache/i.test(movementError.message || '')) {
+        db.featureMigrationStatus.inventory = false;
+        inventoryNotice = 'Aplica la migración de inventario para incluir movimientos de insumos.';
+      } else {
+        inventoryNotice = `No se cargaron los movimientos de inventario: ${movementError.message}`;
+      }
+    } else {
+      const itemIds = [...new Set((movements || []).map(item => item.item_id))];
+      let itemNames = new Map();
+      if (itemIds.length) {
+        const { data: items, error: itemsError } = await supabaseClient.from('farm_inventory_items')
+          .select('id, name, unit').in('id', itemIds);
+        if (itemsError) inventoryNotice = `No se pudieron consultar los nombres de insumos: ${itemsError.message}`;
+        else itemNames = new Map((items || []).map(item => [item.id, item]));
+      }
+      metricsInventoryRows = (movements || []).map(movement => ({
+        ...movement,
+        itemName: itemNames.get(movement.item_id)?.name || 'Insumo',
+        unit: itemNames.get(movement.item_id)?.unit || '',
+        farmName: db.farms.find(farm => farm.id === movement.farm_id)?.name || 'Granja',
+        organizationName: db.organizations.find(organization =>
+          organization.id === db.farms.find(farm => farm.id === movement.farm_id)?.organizationId
+        )?.name || 'Avícola',
+        shedName: db.sheds.find(shed => shed.id === movement.shed_id)?.name || 'Bodega'
+      }));
+    }
+  } else {
+    inventoryNotice = 'Aplica la migración de inventario para incluir movimientos de insumos.';
+  }
+
+  metricsLowStockCount = null;
+  if (currentUser.featureMigrationStatus?.inventory) {
+    const { data: stockRows, error: stockError } = await supabaseClient.from('farm_inventory_items')
+      .select('id, stock_actual, stock_minimo')
+      .in('farm_id', farmIds)
+      .gt('stock_minimo', 0)
+      .limit(5000);
+    if (stockError) {
+      inventoryNotice = [inventoryNotice, `No se pudo revisar el stock mínimo: ${stockError.message}`]
+        .filter(Boolean).join(' · ');
+    } else {
+      metricsLowStockCount = (stockRows || []).filter(item =>
+        Number(item.stock_actual) <= Number(item.stock_minimo)
+      ).length;
+    }
+  }
+
+  let flockNotice = '';
+  if (currentUser.featureMigrationStatus?.flock) {
+    let flockQuery = supabaseClient.from('flock_events')
+      .select('id, cycle_id, farm_id, shed_id, report_id, event_type, quantity, unit, occurred_at')
+      .in('farm_id', farmIds)
+      .gte('occurred_at', start.toISOString())
+      .lt('occurred_at', end.toISOString())
+      .order('occurred_at', { ascending: false })
+      .limit(5000);
+    if (selectedShedId !== 'all') flockQuery = flockQuery.eq('shed_id', selectedShedId);
+    const { data: flockEvents, error: flockEventsError } = await flockQuery;
+    if (flockEventsError) {
+      if (isMissingMigrationFeature(flockEventsError)) {
+        currentUser.featureMigrationStatus.flock = false;
+        flockNotice = 'Aplica la migración de ciclos para incluir sus registros.';
+      } else {
+        flockNotice = `No se pudieron cargar los ciclos: ${flockEventsError.message}`;
+      }
+    } else {
+      const cycleIds = [...new Set((flockEvents || []).map(event => event.cycle_id))];
+      let cycleDetails = new Map();
+      if (cycleIds.length) {
+        const { data: cycles, error: cyclesError } = await supabaseClient.from('flock_cycles')
+          .select('id, name, breed_code, initial_birds')
+          .in('id', cycleIds);
+        if (cyclesError) flockNotice = `No se pudieron consultar los nombres de lotes: ${cyclesError.message}`;
+        else cycleDetails = new Map((cycles || []).map(cycle => [cycle.id, cycle]));
+      }
+      metricsFlockRows = (flockEvents || []).map(event => {
+        const farm = db.farms.find(item => item.id === event.farm_id);
+        const cycle = cycleDetails.get(event.cycle_id);
+        return {
+          ...event,
+          quantity: Number(event.quantity),
+          farmName: farm?.name || 'Granja',
+          organizationName: db.organizations.find(item => item.id === farm?.organizationId)?.name || 'Avícola',
+          shedName: db.sheds.find(item => item.id === event.shed_id)?.name || 'Galpón',
+          cycleName: cycle?.name || 'Lote',
+          breedCode: cycle?.breed_code || ''
+        };
+      });
+    }
+  } else {
+    flockNotice = 'Aplica la migración de ciclos para mostrar cantidades de alimento, mortalidad y lotes.';
+  }
+  if (requestId !== metricsRequestSequence) return;
+  renderMetrics();
+  status.textContent = `${metricsRows.length} reportes · ${metricsInventoryRows.length} movimientos de insumos · ${metricsFlockRows.length} eventos de lote${metricsRows.length === 5000 ? ' · límite de 5.000 registros' : ''}${inventoryNotice ? ` · ${inventoryNotice}` : ''}${flockNotice ? ` · ${flockNotice}` : ''}`;
+}
+
+function renderMetrics() {
+  const count = metricsRows.length;
+  const hasData = count + metricsInventoryRows.length + metricsFlockRows.length > 0 ||
+    (metricsLowStockCount !== null && metricsLowStockCount > 0);
+  const alerts = metricsRows.filter(row => row.type === 'Novedad').length;
+  const mortalityBirds = metricsFlockRows
+    .filter(row => row.event_type === 'MORTALITY')
+    .reduce((total, row) => total + row.quantity, 0);
+  const feedTotals = new Map();
+  metricsFlockRows.filter(row => row.event_type === 'FEED').forEach(row => {
+    feedTotals.set(row.unit, (feedTotals.get(row.unit) || 0) + row.quantity);
+  });
+  const feedSummary = [...feedTotals.entries()]
+    .map(([unit, quantity]) => `${quantity.toLocaleString('es-CO')} ${unit}`)
+    .join(' · ') || 'Sin registros';
+  const cards = [
+    ['Reportes', count],
+    ['Novedades', alerts],
+    ['Aves muertas registradas', mortalityBirds],
+    ['Alimento registrado', feedSummary],
+    ['Movimientos de insumos', metricsInventoryRows.length],
+    ['Eventos de lote', metricsFlockRows.length]
+  ];
+  document.getElementById('metrics-summary').innerHTML = cards.map(([label, value]) => `
+    <article class="rounded-2xl glass-panel border border-white/10 p-4">
+      <p class="text-xs text-slate-400">${escapeHtml(label)}</p><p class="mt-1 break-words font-display text-xl font-bold leading-tight text-white">${escapeHtml(String(value))}</p>
+    </article>
+  `).join('');
+  const overallStatus = document.getElementById('metrics-overall-status');
+  if (overallStatus) {
+    overallStatus.classList.remove('border-amber-400/40', 'border-ducati/40', 'border-emerald-500/30');
+    overallStatus.classList.remove('text-amber-200', 'text-red-200', 'text-emerald-200');
+    if (!hasData) {
+      overallStatus.classList.add('border-amber-400/40', 'text-amber-200');
+      overallStatus.textContent = 'Estado del período: sin datos suficientes para una lectura operativa.';
+    } else if (alerts || metricsLowStockCount > 0) {
+      overallStatus.classList.add('border-ducati/40', 'text-red-200');
+      const causes = [
+        alerts ? `${alerts} ${alerts === 1 ? 'novedad' : 'novedades'} para revisar` : '',
+        metricsLowStockCount > 0 ? `${metricsLowStockCount} insumos en el mínimo` : ''
+      ].filter(Boolean).join(' · ');
+      overallStatus.textContent = `Estado del período: Atención · ${causes}. Se basa en reportes y existencias registradas, no evalúa la salud de las aves.`;
+    } else {
+      overallStatus.classList.add('border-emerald-500/30', 'text-emerald-200');
+      overallStatus.textContent = 'Estado del período: En orden según los reportes y las existencias registradas; no es una evaluación de salud de las aves.';
+    }
+  }
+  const feedGuidance = document.getElementById('metrics-feed-guidance');
+  if (feedGuidance) {
+    feedGuidance.textContent = feedTotals.size
+      ? 'Las cantidades de alimento se agrupan por unidad. La comparación de ritmo Ross 308 requiere una tabla verificada para la edad y el tipo de lote, y siempre será orientativa.'
+      : 'El consumo se muestra según lo registrado. La comparación con una tabla de crianza debe tomarse como orientación, no como diagnóstico.';
+  }
+  const dailyCounts = new Map();
+  metricsRows.forEach(row => {
+    const day = row.createdAt.slice(0, 10);
+    dailyCounts.set(day, (dailyCounts.get(day) || 0) + 1);
+  });
+  const daily = [...dailyCounts.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-10);
+  const maxDaily = Math.max(1, ...daily.map(([, value]) => value));
+  document.getElementById('metrics-daily-chart').innerHTML = daily.length
+    ? daily.map(([day, value]) => `<div class="grid grid-cols-[75px_1fr_30px] items-center gap-2 text-[11px]">
+        <span class="text-slate-400">${escapeHtml(day.slice(5))}</span>
+        <span class="h-2.5 rounded-full bg-white/5"><span class="block h-full rounded-full bg-blue-500" style="width:${Math.max(3, value / maxDaily * 100)}%"></span></span>
+        <strong class="text-right text-white">${value}</strong>
+      </div>`).join('')
+    : '<p class="text-xs text-slate-400">Sin reportes para mostrar.</p>';
+  const typeCounts = new Map();
+  metricsRows.forEach(row => {
+    const label = row.action.split(':')[0].trim();
+    typeCounts.set(label, (typeCounts.get(label) || 0) + 1);
+  });
+  const types = [...typeCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const maxType = Math.max(1, ...types.map(([, value]) => value));
+  document.getElementById('metrics-type-chart').innerHTML = types.length
+    ? types.map(([label, value]) => `<div class="grid grid-cols-[minmax(0,1fr)_30px] items-center gap-2 text-[11px]">
+        <span class="truncate text-slate-300">${escapeHtml(label)}</span>
+        <strong class="text-right text-white">${value}</strong>
+        <span class="col-span-2 h-2 rounded-full bg-white/5"><span class="block h-full rounded-full bg-ducati" style="width:${Math.max(3, value / maxType * 100)}%"></span></span>
+      </div>`).join('')
+    : '<p class="text-xs text-slate-400">Sin reportes para mostrar.</p>';
+  document.getElementById('metrics-report-list').innerHTML = metricsRows.slice(0, 100).map(row => `
+    <article class="rounded-xl border border-white/10 bg-white/5 p-3">
+      <div class="flex flex-wrap justify-between gap-2">
+        <p class="text-sm font-semibold text-white">${escapeHtml(row.action)}</p>
+        <span class="text-[11px] text-slate-400">${escapeHtml(formatReportTime(row.createdAt))}</span>
+      </div>
+      <p class="mt-1 text-xs text-slate-300">${escapeHtml(row.organizationName)} · ${escapeHtml(row.farmName)} · ${escapeHtml(row.shedName)}</p>
+      <p class="mt-1 text-xs text-slate-400">${escapeHtml(row.notes || 'Sin detalle adicional.')} · ${escapeHtml(row.reporter)}</p>
+    </article>
+  `).join('') || '<p class="text-xs text-slate-400">No hay reportes para los filtros seleccionados.</p>';
+}
+
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function getMetricsExportRows() {
+  const category = document.getElementById('metrics-report-category')?.value || 'all';
+  const rows = [];
+  const addReport = row => rows.push([
+    'Bitácora',
+    row.organizationName,
+    row.farmName,
+    row.shedName,
+    row.action,
+    row.operationalData?.quantity ?? '',
+    row.operationalData?.type === 'mortality' ? 'aves' : '',
+    row.notes,
+    `${row.reporter} (${row.role})`,
+    formatReportTime(row.createdAt)
+  ]);
+  const addMovement = row => rows.push([
+    row.movement_type === 'CONSUMO_GALPON' ? 'Consumo' : 'Inventario',
+    row.organizationName,
+    row.farmName,
+    row.shedName,
+    `${row.itemName} · ${row.movement_type}`,
+    row.quantity,
+    row.unit,
+    row.notes,
+    '',
+    formatReportTime(row.created_at)
+  ]);
+  const addFlockEvent = row => rows.push([
+    'Ciclo',
+    row.organizationName,
+    row.farmName,
+    row.shedName,
+    `${row.cycleName} · ${row.event_type}`,
+    row.quantity,
+    row.unit,
+    row.breedCode,
+    '',
+    formatReportTime(row.occurred_at)
+  ]);
+
+  if (category === 'all' || category === 'bitacora') {
+    metricsRows.forEach(addReport);
+  }
+  if (category === 'mortalidad') {
+    metricsRows.filter(row => row.operationalData?.type === 'mortality' ||
+      (!row.operationalData?.type && /mortalidad/i.test(row.action)))
+      .forEach(addReport);
+  }
+  if (category === 'alimento') {
+    metricsInventoryRows.filter(row => row.movement_type === 'CONSUMO_GALPON')
+      .forEach(addMovement);
+  }
+  if (category === 'all' || category === 'inventario') {
+    metricsInventoryRows.forEach(addMovement);
+  }
+  if (category === 'all') {
+    metricsFlockRows.filter(row => row.event_type === 'EXIT').forEach(addFlockEvent);
+  }
+  if (category === 'ciclos') {
+    metricsFlockRows.forEach(addFlockEvent);
+  }
+  return { category, rows };
+}
+
+function downloadMetricsCsv() {
+  const { category, rows } = getMetricsExportRows();
+  if (!rows.length) {
+    showToast('No hay datos para exportar con estos filtros.', 'alert');
+    return;
+  }
+  const csvRows = [
+    ['Tipo', 'Avícola', 'Granja', 'Galpón', 'Acción / Movimiento', 'Cantidad', 'Unidad', 'Observaciones', 'Usuario', 'Fecha y hora'],
+    ...rows
+  ];
+  const csv = `\uFEFF${csvRows.map(row => row.map(csvCell).join(';')).join('\r\n')}`;
+  const month = document.getElementById('metrics-month').value || 'periodo';
+  downloadBlob(csv, `mack-control-${category}-${month}.csv`, 'text/csv;charset=utf-8');
+}
+
+function downloadMetricsPdf() {
+  const { category, rows } = getMetricsExportRows();
+  if (!rows.length) {
+    showToast('No hay datos para exportar con estos filtros.', 'alert');
+    return;
+  }
+  if (!window.jspdf?.jsPDF) {
+    showToast('No se pudo cargar el generador de PDF.', 'alert');
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const documentPdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const month = document.getElementById('metrics-month').value || '';
+  let y = 18;
+  documentPdf.setFont('helvetica', 'bold');
+  documentPdf.setFontSize(16);
+  documentPdf.text(`MACK CONTROL AGRO · ${category}`, 14, y);
+  y += 8;
+  documentPdf.setFont('helvetica', 'normal');
+  documentPdf.setFontSize(10);
+  documentPdf.text(`Período: ${month} · Registros: ${rows.length}`, 14, y);
+  y += 8;
+  const lines = rows.map(row =>
+    `${row[9]} | ${row[1]} / ${row[2]} / ${row[3]} | ${row[4]} | ${row[5]} ${row[6]} | ${row[7] || 'Sin detalle'}`
+  );
+  documentPdf.setFontSize(8);
+  lines.forEach(line => {
+    const wrapped = documentPdf.splitTextToSize(line, 180);
+    if (y + wrapped.length * 4 > 280) {
+      documentPdf.addPage();
+      y = 18;
+    }
+    documentPdf.text(wrapped, 14, y);
+    y += wrapped.length * 4 + 2;
+  });
+  documentPdf.save(`mack-control-${category}-${month || 'periodo'}.pdf`);
+}
+
+function downloadBlob(content, filename, contentType) {
+  const url = URL.createObjectURL(new Blob([content], { type: contentType }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function getSelectedAdminFarmId() {
@@ -2126,6 +4030,9 @@ function editUserProfile(userId, targetFarmId = getSelectedAdminFarmId()) {
     roleOptions.unshift(`<option value="farm_admin" ${selectedRole === 'farm_admin' ? 'selected' : ''} ${adminAvailable ? '' : 'disabled'}>Administrador de Granja${adminAvailable ? '' : ' · 🔒 Límite alcanzado'}</option>`);
   }
   document.getElementById('edit-user-role').innerHTML = roleOptions.join('');
+  const canEditInventoryPermission = canManageOrganization(farm.organizationId);
+  document.getElementById('edit-user-inventory-permission').classList.toggle('hidden', !canEditInventoryPermission);
+  document.getElementById('edit-user-can-manage-inventory').checked = user.canManageInventory === true;
   const customRoleSelect = document.getElementById('edit-user-custom-role');
   customRoleSelect.innerHTML = db.customRoles
     .filter(role => role.organizationId === farm.organizationId)
@@ -2147,11 +4054,23 @@ async function saveUserProfile(event) {
   const fullName = `${document.getElementById('edit-user-name').value.trim()} ${document.getElementById('edit-user-last').value.trim()}`.trim();
   const email = document.getElementById('edit-user-email').value.trim();
   const role = document.getElementById('edit-user-role').value;
+  const farm = db.farms.find(item => item.id === farmId);
+  const canEditInventoryPermission = Boolean(farm && canManageOrganization(farm.organizationId));
   const customRoleId = role === 'personalizado'
     ? document.getElementById('edit-user-custom-role').value
     : null;
   const { data, error } = await supabaseClient.functions.invoke('manage-farm-member', {
-    body: { farmId, userId, fullName, email, role, customRoleId }
+    body: {
+      farmId,
+      userId,
+      fullName,
+      email,
+      role,
+      customRoleId,
+      ...(canEditInventoryPermission
+        ? { canManageInventory: document.getElementById('edit-user-can-manage-inventory').checked }
+        : {})
+    }
   });
   if (error || data?.error) {
     showToast(`No se pudo actualizar el perfil: ${data?.error || error.message}`, 'alert');
@@ -2166,13 +4085,47 @@ async function saveUserProfile(event) {
       email,
       role: role === 'farm_admin' ? 'granja_admin' : role,
       customRoleId,
-      customRoleName: db.customRoles.find(item => item.id === customRoleId)?.name || ''
+      customRoleName: db.customRoles.find(item => item.id === customRoleId)?.name || '',
+      canManageInventory: canEditInventoryPermission
+        ? document.getElementById('edit-user-can-manage-inventory').checked
+        : user.canManageInventory
     }
     : user);
   closeModal('modal-edit-user');
   renderAdminPanel();
   renderProfileView();
   showToast('Perfil actualizado');
+}
+
+async function saveFarmQuota() {
+  if (currentUser?.role !== 'super_admin') {
+    showToast('Solo SuperAdmin puede cambiar el cupo de granjas pagadas.', 'alert');
+    return;
+  }
+  const organizationId = document.getElementById('admin-organization-select').value;
+  const organization = db.organizations.find(item => item.id === organizationId);
+  const quota = Number(document.getElementById('admin-farm-quota').value);
+  if (!organization || !Number.isInteger(quota) || quota < 1 || quota > 500) {
+    showToast('El cupo debe ser un número entero entre 1 y 500.', 'alert');
+    return;
+  }
+  const activeFarms = db.farms.filter(farm =>
+    farm.organizationId === organizationId && isActiveFarm(farm)
+  ).length;
+  if (quota < activeFarms) {
+    showToast(`El cupo no puede ser menor que las ${activeFarms} granjas activas actuales.`, 'alert');
+    return;
+  }
+  const { error } = await supabaseClient.from('organizations')
+    .update({ max_farms: quota }).eq('id', organizationId);
+  if (error) {
+    showToast(`No se pudo guardar el cupo: ${error.message}`, 'alert');
+    return;
+  }
+  organization.maxFarms = quota;
+  renderAdminPanel();
+  renderFarmCards();
+  showToast(`Cupo actualizado a ${quota} granjas.`);
 }
 
 async function toggleRoleSwitch(farmId, roleId, enabled) {
@@ -2190,6 +4143,10 @@ async function toggleRoleSwitch(farmId, roleId, enabled) {
 }
 
 async function applyPlan(plan) {
+  if (currentUser?.role !== 'super_admin') {
+    showToast('Solo SuperAdmin puede cambiar el plan contratado.', 'alert');
+    return;
+  }
   const farmId = currentUser.role === 'super_admin'
     ? document.getElementById('admin-farm-select').value
     : currentUser.farmId;
@@ -2258,6 +4215,11 @@ function openNewUserModal(mode = 'farm-member') {
 
   document.getElementById('new-user-organization-id').value = organizationId;
   document.getElementById('new-user-mode').value = mode;
+  document.getElementById('new-user-can-manage-inventory').checked = false;
+  document.getElementById('new-user-inventory-permission').classList.toggle(
+    'hidden',
+    mode === 'organization-admin' || !canManageOrganization(organizationId)
+  );
   document.getElementById('new-user-title').textContent = mode === 'organization-admin'
     ? `Crear administrador · ${organization?.name || 'Avícola'}`
     : 'Crear perfil de usuario';
@@ -2460,9 +4422,11 @@ async function createUser(e) {
       customRoleId: role === 'personalizado'
         ? document.getElementById('new-user-custom-role').value
         : null,
+      canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
       assignments: assignments.map(assignment => ({
         ...assignment,
         role,
+        canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
         customRoleId: role === 'personalizado'
           ? document.getElementById('new-user-custom-role').value
           : null
@@ -2497,6 +4461,7 @@ async function createUser(e) {
         customRoleId,
         customRoleName: customRole?.name || '',
         allSheds: assignment.allSheds || role === 'farm_admin',
+        canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
         shedIds: assignment.shedIds
       });
       assignment.shedIds.forEach(shedId => db.farmMemberSheds.push({
@@ -2544,7 +4509,7 @@ async function createOrganization(event) {
     showToast(`No se pudo crear el perfil Avícola: ${error.message}`, 'alert');
     return;
   }
-  db.organizations.push({ ...data, spreadsheetId: data.spreadsheet_id });
+  db.organizations.push({ ...data, spreadsheetId: data.spreadsheet_id, maxFarms: 1 });
   closeModal('modal-new-organization');
   document.getElementById('new-organization-name').value = '';
   document.getElementById('new-organization-spreadsheet').value = '';
@@ -2556,8 +4521,20 @@ async function createOrganization(event) {
 async function createFarm(e) {
   e.preventDefault();
   const organizationId = document.getElementById('new-farm-org').value;
-  if (!isActiveOrganization(db.organizations.find(item => item.id === organizationId))) {
+  const organization = db.organizations.find(item => item.id === organizationId);
+  if (!isActiveOrganization(organization)) {
     showToast('Selecciona una avícola activa para crear la granja.', 'alert');
+    return;
+  }
+  if (!db.featureMigrationStatus.quota) {
+    showToast('No se puede validar el cupo pagado. Aplica la migración de suscripciones de Supabase antes de crear granjas.', 'alert');
+    return;
+  }
+  const activeFarmCount = db.farms.filter(farm =>
+    farm.organizationId === organizationId && isActiveFarm(farm)
+  ).length;
+  if (activeFarmCount >= organization.maxFarms) {
+    showToast(`La avícola alcanzó el cupo pagado de ${organization.maxFarms} granjas. Solicita ampliar el plan.`, 'alert');
     return;
   }
   const { data, error } = await supabaseClient.from('farms').insert({
@@ -2568,7 +4545,9 @@ async function createFarm(e) {
     enabled_roles: getEnabledRoles('starter')
   }).select('id, organization_id, name, city, plan_tier, spreadsheet_tab, enabled_roles').single();
   if (error) {
-    showToast(`No se pudo crear la granja: ${error.message}`, 'alert');
+    showToast(error.message.includes('FARM_QUOTA_EXCEEDED')
+      ? 'La avícola alcanzó el cupo de granjas pagadas. Solicita ampliar el plan.'
+      : `No se pudo crear la granja: ${error.message}`, 'alert');
     return;
   }
   db.farms.push({
@@ -2620,3 +4599,12 @@ if (supabaseClient) {
   });
   restoreAuthSession();
 }
+
+if (new URLSearchParams(window.location.search).get('login') === '1') {
+  window.addEventListener('DOMContentLoaded', () => openLoginModal());
+}
+
+window.addEventListener('online', syncPendingReports);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncPendingReports();
+});

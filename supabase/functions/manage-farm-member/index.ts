@@ -83,6 +83,13 @@ Deno.serve(async (request) => {
       .eq("user_id", callerId).eq("role", "organization_admin").maybeSingle();
     if (organizationAdminError) throw organizationAdminError;
     const canManageOrganization = isPlatformAdmin || Boolean(organizationAdmin);
+    if (body.canManageInventory !== undefined &&
+      typeof body.canManageInventory !== "boolean") {
+      return Response.json({ error: "Inventory permission must be a boolean." }, { status: 400, headers: corsHeaders });
+    }
+    if (body.canManageInventory !== undefined && !canManageOrganization) {
+      return Response.json({ error: "Only a platform or organization administrator can change inventory permissions." }, { status: 403, headers: corsHeaders });
+    }
 
     if (!canManageOrganization) {
       const { data: callerMembership, error: callerMembershipError } = await admin.from("farm_members")
@@ -130,6 +137,9 @@ Deno.serve(async (request) => {
       role,
       custom_role_id: customRoleId,
     };
+    if (typeof body.canManageInventory === "boolean") {
+      update.can_manage_inventory = body.canManageInventory;
+    }
     if (role === "farm_admin") update.all_sheds = true;
     const { error: roleError } = await admin.from("farm_members")
       .update(update).eq("farm_id", farmId).eq("user_id", userId);
@@ -140,7 +150,16 @@ Deno.serve(async (request) => {
       if (shedScopeError) throw shedScopeError;
     }
 
-    return Response.json({ userId, fullName, email, role, customRoleId }, { headers: corsHeaders });
+    return Response.json({
+      userId,
+      fullName,
+      email,
+      role,
+      customRoleId,
+      ...(typeof body.canManageInventory === "boolean"
+        ? { canManageInventory: body.canManageInventory }
+        : {}),
+    }, { headers: corsHeaders });
   } catch (error) {
     console.error("manage-farm-member failed:", error);
     return Response.json({

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0B0E14" />
   <title>MACK CONTROL AGRO | Mackserviseg SAS - Control Operativo Agroindustrial</title>
-  <meta name="description" content="Sistema de Trazabilidad Física y Control Operativo Agroindustrial por Mackserviseg SAS." />
+  <meta name="description" content="Organiza las tareas, rondas y novedades de cada galpón desde el celular con Mack Control Agro." />
   <link rel="icon" type="image/png" href="img/Favicon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
 
@@ -46,7 +46,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="bg-obsidian text-slate-100 antialiased selection:bg-ducati selection:text-white overflow-x-hidden">
-  <div id="app-loading-screen" class="fixed inset-0 z-[200] flex items-center justify-center bg-[#0B0E14]" role="status" aria-live="polite">
+  <div id="app-loading-screen" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-[#0B0E14]" role="status" aria-live="polite">
     <div class="flex flex-col items-center gap-4">
       <img src="img/Favicon.png" alt="" class="h-16 w-16 animate-pulse object-contain" />
       <span class="loading-spinner" aria-hidden="true"></span>
@@ -78,16 +78,28 @@
         </a>
 
         <!-- Desktop Nav -->
-        <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-300">
+        <nav class="hidden min-[1101px]:flex items-center gap-3 text-xs font-medium text-slate-300">
           <a href="#como-funciona" class="hover:text-white transition">Cómo Funciona</a>
-          <a href="#beneficios" class="hover:text-white transition">Seguridad y Bioseguridad</a>
+          <a href="#beneficios" class="hover:text-white transition">Seguridad y cuidado</a>
           <a href="#planes" class="hover:text-white transition">Planes</a>
           <a href="#faq" class="hover:text-white transition">Preguntas</a>
+          <a href="acerca.html" class="hover:text-white transition">Acerca de</a>
+          <a href="contacto.html" class="hover:text-white transition">Contacto</a>
+          <details class="site-nav-more relative">
+            <summary class="cursor-pointer list-none hover:text-white transition">Más</summary>
+            <div class="site-nav-dropdown absolute right-0 mt-2 w-52 rounded-xl border border-white/10 bg-[#111720] p-2 shadow-2xl">
+              <a href="terminos.html">Términos y condiciones</a>
+              <a href="privacidad.html">Privacidad</a>
+              <a href="seguridad.html">Seguridad de cuenta</a>
+              <a href="accesibilidad.html">Accesibilidad</a>
+              <a href="inversionistas.html">Inversionistas y aliados</a>
+            </div>
+          </details>
         </nav>
 
         <!-- Acciones Header -->
         <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-          <button class="install-app-button hidden md:inline-flex btn-outline px-3 py-2 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn">
+          <button class="install-app-button hidden min-[1101px]:inline-flex btn-outline px-3 py-2 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn">
             <i data-lucide="download" class="w-4 h-4"></i><span>Descargar</span>
           </button>
           <button onclick="openLoginModal()" class="btn-primary px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 squash-btn">
@@ -97,19 +109,26 @@
 
         <!-- Menú Hamburguesa Móvil -->
         <button id="mobile-menu-btn" aria-controls="mobile-menu" aria-expanded="false" aria-label="Abrir menú"
-                class="md:hidden p-2 rounded-lg text-slate-300 hover:bg-white/10">
+                class="min-[1101px]:hidden p-2 rounded-lg text-slate-300 hover:bg-white/10">
           <i data-lucide="menu" class="w-6 h-6"></i>
         </button>
       </div>
 
       <!-- Drawer Menú Móvil -->
-      <div id="mobile-menu" class="hidden md:hidden glass-panel border-t border-white/10 px-4 pt-3 pb-6 space-y-3">
+      <div id="mobile-menu" class="hidden min-[1101px]:hidden glass-panel border-t border-white/10 px-4 pt-3 pb-6 space-y-3">
         <a href="#como-funciona" class="block py-2 text-slate-300 hover:text-white">Cómo Funciona</a>
         <a href="#beneficios" class="block py-2 text-slate-300 hover:text-white">Beneficios</a>
         <a href="#planes" class="block py-2 text-slate-300 hover:text-white">Planes y Precios</a>
         <a href="#faq" class="block py-2 text-slate-300 hover:text-white">Preguntas Frecuentes</a>
+        <a href="acerca.html" class="block py-2 text-slate-300 hover:text-white">Acerca de</a>
+        <a href="contacto.html" class="block py-2 text-slate-300 hover:text-white">Contacto</a>
+        <a href="terminos.html" class="block py-2 text-slate-300 hover:text-white">Términos y condiciones</a>
+        <a href="privacidad.html" class="block py-2 text-slate-300 hover:text-white">Privacidad</a>
+        <a href="seguridad.html" class="block py-2 text-slate-300 hover:text-white">Seguridad de cuenta</a>
+        <a href="accesibilidad.html" class="block py-2 text-slate-300 hover:text-white">Accesibilidad</a>
+        <a href="inversionistas.html" class="block py-2 text-slate-300 hover:text-white">Inversionistas y aliados</a>
         <div class="pt-2 flex flex-col gap-2">
-          <button class="install-app-button flex md:hidden w-full py-3 rounded-xl font-semibold text-sm items-center justify-center gap-2 btn-outline">
+          <button class="install-app-button flex min-[1101px]:hidden w-full py-3 rounded-xl font-semibold text-sm items-center justify-center gap-2 btn-outline">
             <i data-lucide="download" class="w-4 h-4"></i> Descargar aplicación
           </button>
           <button onclick="openLoginModal()" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2">
@@ -136,10 +155,10 @@
       </div>
       <div class="grid lg:grid-cols-12 gap-12 items-center">
         <!-- Columna Izquierda -->
-        <div class="lg:col-span-7 space-y-6 stagger-container">
+        <div class="lg:col-span-7 space-y-6 stagger-container" data-reveal="left">
           <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass-panel border border-klein/40 text-xs font-medium text-blue-300">
             <span class="w-2 h-2 rounded-full bg-ducati animate-ping"></span>
-            MACK CONTROL AGRO v2.5 • Telemetría de Campo
+            MACK CONTROL AGRO • Control sencillo para tu granja
           </div>
 
           <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-[1.08]">
@@ -147,34 +166,34 @@
           </h1>
 
           <p class="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
-            Elimine las planillas de papel y la incertidumbre nocturna. Controle cada ronda de vigilancia y cada labor sanitaria en sus galpones avícolas mediante códigos QR geolocalizados, sin obligar a su personal a descargar aplicaciones pesadas.
+            Registra las rondas, las tareas y las novedades de cada galpón desde el celular. Revisa lo ocurrido y comparte reportes sin depender de planillas de papel.
           </p>
 
           <div class="p-4 rounded-2xl glass-panel border-l-4 border-ducati flex items-start gap-3">
             <i data-lucide="shield-check" class="w-6 h-6 text-ducati shrink-0 mt-0.5"></i>
             <p class="text-xs sm:text-sm text-slate-300">
-              <strong class="text-white">Despliegue Modular Inteligente:</strong> Active hoy únicamente el control de rondas nocturnas para sus guardias y habilite perfiles de Veterinaria, Galponeros y Mantenimiento cuando su granja lo requiera.
+              <strong class="text-white">Empieza con lo que necesitas:</strong> Puedes llevar las rondas y agregar tareas de alimento, sanidad y mantenimiento cuando tu granja lo requiera.
             </p>
           </div>
 
           <div class="flex flex-wrap items-center gap-4 pt-2">
             <button onclick="openLoginModal()" class="btn-primary px-7 py-4 rounded-xl font-semibold text-base flex items-center gap-2.5 squash-btn">
-              <i data-lucide="qr-code" class="w-5 h-5"></i> Probar Plataforma en Vivo
+              <i data-lucide="qr-code" class="w-5 h-5"></i> Conocer la aplicación
             </button>
             <a href="#como-funciona" class="btn-outline px-6 py-4 rounded-xl font-semibold text-base flex items-center gap-2 squash-btn">
-              Ver Flujo Operativo <i data-lucide="arrow-down-right" class="w-5 h-5"></i>
+              Cómo funciona <i data-lucide="arrow-down-right" class="w-5 h-5"></i>
             </a>
           </div>
         </div>
 
         <!-- Columna Derecha: Mockup Interactivo en Vivo -->
-        <div class="lg:col-span-5 flex justify-center">
+        <div class="lg:col-span-5 flex justify-center" data-reveal="right">
           <div id="hero-device" class="phone-shell w-full max-w-[360px] relative">
             <div class="phone-notch" aria-hidden="true"></div>
             <div class="phone-screen">
               <div class="flex justify-between items-center text-[11px] phone-muted">
-                <span>02:14 AM • GPS Activo</span>
-                <span class="phone-status px-2 py-0.5 rounded font-semibold">En Rango (8m)</span>
+                <span>02:14 AM • Ubicación lista</span>
+                <span class="phone-status px-2 py-0.5 rounded font-semibold">Cerca del galpón (8 m)</span>
               </div>
 
               <div class="phone-card p-4 rounded-2xl space-y-3">
@@ -183,7 +202,7 @@
                     <i data-lucide="map-pin" class="w-5 h-5"></i>
                   </div>
                   <div>
-                    <p class="text-[11px] uppercase tracking-wider phone-accent font-semibold">Punto Verificado</p>
+                    <p class="text-[11px] uppercase tracking-wider phone-accent font-semibold">Ubicación confirmada</p>
                     <p class="text-sm font-bold phone-text">Granja El Rosal — Galpón 04</p>
                   </div>
                 </div>
@@ -203,7 +222,7 @@
               </div>
 
               <div id="hero-sim-feedback" class="phone-feedback p-3 rounded-xl text-[11px] text-center">
-                Esperando lectura de QR en puerta de galpón...
+                Listo para registrar en el galpón...
               </div>
               <div class="phone-recent">
                 <div class="flex items-center justify-between mb-3">
@@ -232,13 +251,13 @@
 
       <!-- Banda de estándares -->
       <div class="mt-16 pt-8 border-t border-white/10">
-        <p class="text-center text-xs uppercase tracking-widest text-slate-400 mb-6">Herramientas claras para cada ronda</p>
+        <p class="text-center text-xs uppercase tracking-widest text-slate-400 mb-6">Herramientas fáciles para el trabajo diario</p>
         <div class="flex flex-wrap justify-center gap-3 sm:gap-6 text-xs font-semibold text-slate-300">
           <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="qr-code" class="w-4 h-4 text-blue-400"></i> Generación de QR</span>
-          <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-ducati"></i> Ubicación verificada por GPS</span>
-          <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-400"></i> Auditoría en Excel</span>
+          <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-ducati"></i> Confirma que estás en el galpón</span>
+          <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-400"></i> Descarga tus registros en Excel</span>
           <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="smartphone" class="w-4 h-4 text-blue-400"></i> Acceso desde el teléfono</span>
-          <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-ducati"></i> Seguridad por roles</span>
+          <span class="px-4 py-2 rounded-xl glass-panel border border-white/10 flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-ducati"></i> Cada persona ve lo que necesita</span>
         </div>
       </div>
     </section>
@@ -246,28 +265,28 @@
     <!-- CÓMO FUNCIONA -->
     <section id="como-funciona" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       <div class="text-center max-w-3xl mx-auto mb-14 space-y-3">
-        <span class="text-xs uppercase tracking-widest text-blue-400 font-semibold">Flujo Operativo Sin Fricción</span>
-        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white">Control total en 3 pasos simples</h2>
-        <p class="text-slate-400">Diseñado para operar bajo lluvia, de noche y en zonas rurales con conectividad intermitente.</p>
+        <span class="text-xs uppercase tracking-widest text-blue-400 font-semibold">Así de fácil</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white">Tres pasos para llevar el control</h2>
+        <p class="text-slate-400">Hecho para el trabajo diario, incluso cuando la señal falla.</p>
       </div>
 
       <div class="grid md:grid-cols-3 gap-6">
         <div class="p-6 rounded-2xl glass-panel border border-white/10 space-y-4">
           <div class="w-12 h-12 rounded-xl bg-klein/20 border border-klein/40 flex items-center justify-center font-display font-bold text-xl text-blue-400">01</div>
-          <h3 class="font-display text-xl font-bold text-white">Cree Galpones e Imprima los Carteles QR</h3>
-          <p class="text-sm text-slate-400 leading-relaxed">El administrador registra cada galpón desde su celular o PC. El sistema genera un código QR único e irrepetible listo para descargar en PDF, plastificar y fijar en la puerta de cada galpón.</p>
+          <h3 class="font-display text-xl font-bold text-white">Prepara cada galpón</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">Crea el galpón y coloca su código QR en la entrada para que el equipo pueda identificarlo rápido.</p>
         </div>
 
         <div class="p-6 rounded-2xl glass-panel border border-white/10 space-y-4">
           <div class="w-12 h-12 rounded-xl bg-ducati/20 border border-ducati/40 flex items-center justify-center font-display font-bold text-xl text-ducati">02</div>
-          <h3 class="font-display text-xl font-bold text-white">Escaneo Nocturno en Menos de 10 Segundos</h3>
-          <p class="text-sm text-slate-400 leading-relaxed">El vigilante apunta con la cámara normal de su teléfono al QR. No necesita descargar apps. Con un toque marca Ronda sin novedad o reporta un incidente con foto y ubicación GPS.</p>
+          <h3 class="font-display text-xl font-bold text-white">Registra el trabajo</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">Al llegar, el trabajador escanea el código o elige el galpón cercano y registra lo que hizo o lo que encontró.</p>
         </div>
 
         <div class="p-6 rounded-2xl glass-panel border border-white/10 space-y-4">
           <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center font-display font-bold text-xl text-emerald-400">03</div>
-          <h3 class="font-display text-xl font-bold text-white">Bitácora en Vivo, Alertas y Excel Automático</h3>
-          <p class="text-sm text-slate-400 leading-relaxed">Cada lectura alimenta un chat operativo en tiempo real para el dueño de la granja, envía alertas de novedades críticas y permite descargar la sábana de auditoría en Excel con un clic.</p>
+          <h3 class="font-display text-xl font-bold text-white">Consulta y comparte</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">Revisa lo ocurrido, recibe avisos y descarga reportes cuando los necesites.</p>
         </div>
       </div>
     </section>
@@ -275,100 +294,87 @@
     <!-- BENEFICIOS Y ROLES -->
     <section id="beneficios" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       <div class="text-center max-w-3xl mx-auto mb-14 space-y-3">
-        <span class="text-xs uppercase tracking-widest text-ducati font-semibold">Escalabilidad Modular</span>
-        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white">Empiece con las rondas. Escale al control total de su granja.</h2>
+        <span class="text-xs uppercase tracking-widest text-ducati font-semibold">Un espacio para cada tarea</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white">Tu equipo y sus tareas, en un solo lugar</h2>
       </div>
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div class="p-6 rounded-2xl glass-panel border border-emerald-500/30 space-y-3">
-          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300">Activo Fase 1</span>
+          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300">Seguridad</span>
           <h3 class="font-display font-bold text-lg text-white">Vigilante / Portero</h3>
-          <p class="text-xs text-slate-400 leading-relaxed">Rondas nocturnas sin novedad, reporte de mallas rotas, puertas abiertas, fallas eléctricas e incidentes perimetrales.</p>
+          <p class="text-xs text-slate-400 leading-relaxed">Registra rondas, puertas abiertas, daños y otras novedades.</p>
         </div>
         <div class="p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
-          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300">Módulo Opcional</span>
+          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300">Trabajo diario</span>
           <h3 class="font-display font-bold text-lg text-white">Galponero y Auxiliar</h3>
-          <p class="text-xs text-slate-400 leading-relaxed">Registro de suministro de alimento, retiro de mortalidad, alistamiento de cama, carga y descarga de aves.</p>
+          <p class="text-xs text-slate-400 leading-relaxed">Anota el alimento suministrado, las aves muertas y la preparación del galpón.</p>
         </div>
         <div class="p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
-          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300">Módulo Opcional</span>
+          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300">Cuidado de las aves</span>
           <h3 class="font-display font-bold text-lg text-white">Veterinario y Sanidad</h3>
-          <p class="text-xs text-slate-400 leading-relaxed">Trazabilidad de vacunación, fumigación, control de bioseguridad y diagnóstico sanitario por lote.</p>
+          <p class="text-xs text-slate-400 leading-relaxed">Registra revisiones, vacunas, tratamientos y limpieza.</p>
         </div>
         <div class="p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
-          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300">Módulo Opcional</span>
+          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300">Equipos y ambiente</span>
           <h3 class="font-display font-bold text-lg text-white">Mantenimiento e Ing. Agrónomo</h3>
-          <p class="text-xs text-slate-400 leading-relaxed">Control de arreglos de comederos, bebederos, ventilación, cortinas y auditoría técnica agronómica.</p>
+          <p class="text-xs text-slate-400 leading-relaxed">Anota reparaciones, revisiones eléctricas, ventilación y temperatura.</p>
         </div>
       </div>
     </section>
 
     <!-- PLANES -->
     <section id="planes" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      <div class="text-center max-w-3xl mx-auto mb-14 space-y-3">
-        <span class="text-xs uppercase tracking-widest text-blue-400 font-semibold">Inversión Escalable</span>
-        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white">Planes diseñados para el sector avícola</h2>
-        <p class="text-slate-400">Comience protegiendo sus galpones en la noche y active nuevos roles cuando lo necesite.</p>
+      <div class="text-center max-w-3xl mx-auto mb-10 space-y-3">
+        <span class="text-xs uppercase tracking-widest text-blue-400 font-semibold">Precios claros por granja</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white">Elige el plan para cada granja</h2>
+        <p class="text-slate-400">Cada granja activa tiene su plan. Los descuentos por volumen se calculan sobre el total de granjas de la misma avícola.</p>
       </div>
 
-      <div class="grid md:grid-cols-3 gap-6">
-        <div class="p-7 rounded-2xl glass-panel border border-white/10 flex flex-col justify-between space-y-6">
-          <div class="space-y-4">
-            <span class="text-xs font-semibold uppercase tracking-wider text-blue-400">Recomendado Inicio</span>
-            <h3 class="font-display text-2xl font-bold text-white">Plan Vigía</h3>
-            <p class="text-sm text-slate-400">Control estricto de rondas y seguridad física nocturna.</p>
-            <div>
-              <span class="font-display text-4xl font-bold text-white">$180.000</span>
-              <span class="text-xs text-slate-400"> COP / mes</span>
-            </div>
-            <ul class="space-y-2.5 text-sm text-slate-300 pt-2">
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Hasta 10 Galpones / Puntos QR</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Rol Admin Granja + Vigilantes</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Descarga de Carteles QR en PDF</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Bitácora en vivo y Exportación Excel</li>
-            </ul>
+      <div class="mb-10 p-6 sm:p-7 rounded-2xl glass-panel border border-blue-400/30 space-y-5">
+        <div class="rounded-xl bg-obsidian/65 border border-white/10 p-4 sm:p-5 space-y-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="badge-percent" class="h-5 w-5 shrink-0 text-blue-300" aria-hidden="true"></i>
+            <p id="calc-tier-title" class="font-display font-semibold text-white text-sm sm:text-base">Escalón 1 · 1 a 3 granjas (precio normal por granja)</p>
           </div>
-          <button onclick="openLoginModal()" class="btn-outline w-full py-3 rounded-xl font-semibold text-sm squash-btn">Probar Plan Vigía</button>
+          <p id="calc-tier-desc" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            Agrega 3 granjas para entrar al Escalón 2 y pagar hasta 15,7% menos por granja.
+          </p>
         </div>
-
-        <div class="p-7 rounded-2xl glass-panel border-2 border-ducati relative flex flex-col justify-between space-y-6 shadow-2xl shadow-ducati/10">
-          <span class="absolute -top-3 right-6 px-3 py-1 rounded-full bg-ducati text-white text-[11px] font-bold uppercase tracking-wider">Más Popular</span>
-          <div class="space-y-4">
-            <span class="text-xs font-semibold uppercase tracking-wider text-red-400">Operación Diaria</span>
-            <h3 class="font-display text-2xl font-bold text-white">Plan Operativo</h3>
-            <p class="text-sm text-slate-400">Vigilancia nocturna + control de labores de galpón.</p>
-            <div>
-              <span class="font-display text-4xl font-bold text-white">$350.000</span>
-              <span class="text-xs text-slate-400"> COP / mes</span>
-            </div>
-            <ul class="space-y-2.5 text-sm text-slate-300 pt-2">
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Hasta 25 Galpones / Puntos QR</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Vigilante + Galponero + Auxiliar + Mant.</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Evidencia fotográfica de novedades</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Alertas automáticas por Correo</li>
-            </ul>
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label for="calc-farm-number" class="font-display font-semibold text-white text-base sm:text-lg">¿Cuántas granjas vas a operar?</label>
+            <span id="calc-farm-pill" class="font-display font-bold text-lg text-white px-4 py-1 rounded-full bg-obsidian/80 border border-white/15">1 granja</span>
           </div>
-          <button onclick="openLoginModal()" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm squash-btn">Solicitar Activación</button>
-        </div>
-
-        <div class="p-7 rounded-2xl glass-panel border border-white/10 flex flex-col justify-between space-y-6">
-          <div class="space-y-4">
-            <span class="text-xs font-semibold uppercase tracking-wider text-blue-400">Multi-Granja</span>
-            <h3 class="font-display text-2xl font-bold text-white">Plan Integral</h3>
-            <p class="text-sm text-slate-400">Trazabilidad completa sanitaria, técnica y perimetral.</p>
-            <div>
-              <span class="font-display text-4xl font-bold text-white">$580.000</span>
-              <span class="text-xs text-slate-400"> COP / mes</span>
-            </div>
-            <ul class="space-y-2.5 text-sm text-slate-300 pt-2">
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Galpones y Granjas Ilimitadas</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Todos los roles (Veterinario, Agrónomo, Vacunador)</li>
-              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Integración WhatsApp y Soporte VIP</li>
-            </ul>
+          <div class="flex items-center gap-4">
+            <input id="calc-farm-range" type="range" min="1" max="30" value="1" class="farm-count-range flex-1 cursor-pointer" aria-label="Desliza para elegir cuántas granjas vas a operar" />
+            <input id="calc-farm-number" type="number" min="1" max="30" value="1" class="w-20 h-11 rounded-xl bg-obsidian border border-white/20 text-center font-display font-bold text-white" aria-label="Cantidad de granjas" />
           </div>
-          <button onclick="openLoginModal()" class="btn-secondary w-full py-3 rounded-xl font-semibold text-sm squash-btn">Contactar Ingeniería</button>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <span data-tier-chip="t1" class="px-3 py-1 rounded-full border border-blue-400/60 bg-klein text-white">1–3 · precio normal</span>
+            <span data-tier-chip="t2" class="px-3 py-1 rounded-full border border-white/10 bg-white/5 text-slate-400">4–9 · precio por volumen</span>
+            <span data-tier-chip="t3" class="px-3 py-1 rounded-full border border-white/10 bg-white/5 text-slate-400">10+ · mayor descuento</span>
+          </div>
         </div>
       </div>
+
+      <div id="calc-plans-grid" class="grid md:grid-cols-3 gap-6" aria-live="polite">
+        <p class="text-sm text-slate-300">Cargando tarifas por granja…</p>
+      </div>
+
+      <div class="mt-10 overflow-x-auto rounded-2xl glass-panel border border-white/10">
+        <table class="w-full text-left border-collapse min-w-[600px]">
+          <caption class="sr-only">Tarifas mensuales por granja en pesos colombianos</caption>
+          <thead><tr class="bg-klein/25 text-white text-sm border-b border-white/10">
+            <th class="px-5 py-3.5">Plan</th><th class="px-5 py-3.5">1–3 granjas</th><th class="px-5 py-3.5">4–9 granjas</th><th class="px-5 py-3.5">10+ granjas</th>
+          </tr></thead>
+          <tbody class="text-sm text-slate-300 divide-y divide-white/10">
+            <tr><td class="px-5 py-3.5 font-semibold text-white">Vigía</td><td class="px-5 py-3.5">$180.000</td><td class="px-5 py-3.5">$153.000</td><td class="px-5 py-3.5">$144.000</td></tr>
+            <tr><td class="px-5 py-3.5 font-semibold text-white">Operativo</td><td class="px-5 py-3.5">$350.000</td><td class="px-5 py-3.5">$295.000</td><td class="px-5 py-3.5">$280.000</td></tr>
+            <tr><td class="px-5 py-3.5 font-semibold text-white">Integral</td><td class="px-5 py-3.5">$580.000</td><td class="px-5 py-3.5">$490.000</td><td class="px-5 py-3.5">$464.000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-slate-400 mt-3 text-center">COP por mes y por granja activa. La activación y facturación se acuerdan con el equipo comercial; no se realizan cobros automáticos en esta página.</p>
     </section>
 
     <!-- FAQ -->
@@ -384,8 +390,12 @@
           <p class="text-sm text-slate-400 mt-3">Cada escaneo captura las coordenadas GPS exactas del dispositivo en el momento del reporte, dejando evidencia de ubicación y hora exacta en la bitácora del administrador.</p>
         </details>
         <details class="faq-item p-5 rounded-2xl glass-panel border border-white/10">
-          <summary class="font-semibold text-white">¿Podemos activar después los perfiles de veterinario y galponeros sin cambiar los QR?</summary>
+          <summary class="font-semibold text-white">¿Puedo sumar veterinarios y galponeros después sin cambiar los códigos?</summary>
           <p class="text-sm text-slate-400 mt-3">Sí. El código QR pegado en cada galpón es inteligente: detecta automáticamente qué usuario inició sesión y le muestra únicamente las funciones autorizadas para su rol.</p>
+        </details>
+        <details class="faq-item p-5 rounded-2xl glass-panel border border-white/10">
+          <summary class="font-semibold text-white">¿Cómo se calcula el precio si tengo varias granjas?</summary>
+          <p class="text-sm text-slate-400 mt-3">Cada granja activa tiene un plan asignado. El valor mensual por granja disminuye al llegar a 4 y 10 granjas; usa la calculadora para ver un estimado y solicita la activación del plan.</p>
         </details>
       </div>
     </section>
@@ -394,10 +404,13 @@
     <footer class="border-t border-white/10 bg-obsidian/90 py-12 px-4 sm:px-6 lg:px-8">
       <div class="max-w-7xl mx-auto grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
         <div class="space-y-3">
-          <img src="img/logo-mackserviseg.png" alt="Mackserviseg SAS" class="h-12 w-auto max-w-[220px] object-contain object-left" />
+          <a href="index.html" aria-label="Mackserviseg SAS, inicio">
+            <img src="img/logo-mackserviseg.png" alt="Mackserviseg SAS" class="h-12 w-auto max-w-[220px] object-contain object-left" />
+          </a>
           <p class="text-slate-400 text-xs leading-relaxed">Soluciones de seguridad electrónica y control operativo para el sector agroindustrial.</p>
           <p class="text-slate-400 text-xs leading-relaxed">Calle 75 N.º 27B - 20,<br />Barrios Unidos, Bogotá, D. C.</p>
           <a class="text-xs text-slate-300 hover:text-white" href="tel:+573102684941">Línea comercial: +57 310 268 4941</a>
+          <a class="block text-xs text-slate-300 hover:text-white" href="mailto:soluciones.mackserviseg@gmail.com">soluciones.mackserviseg@gmail.com</a>
         </div>
         <div class="space-y-2">
           <h4 class="font-semibold text-white mb-3">Plataforma</h4>
@@ -410,18 +423,18 @@
         <div class="space-y-2">
           <h4 class="font-semibold text-white mb-3">Acerca de</h4>
           <ul class="space-y-2 text-slate-400 text-xs">
-            <li><a href="#como-funciona" class="hover:text-white">Quiénes somos y qué hacemos</a></li>
-            <li>Cómo usar tu cuenta de forma segura</li>
-            <li>Cómo cuidamos tu privacidad</li>
-            <li>Accesibilidad</li>
+            <li><a href="acerca.html" class="hover:text-white">Quiénes somos y qué hacemos</a></li>
+            <li><a href="seguridad.html" class="hover:text-white">Cómo usar tu cuenta de forma segura</a></li>
+            <li><a href="privacidad.html" class="hover:text-white">Cómo cuidamos tu privacidad</a></li>
+            <li><a href="accesibilidad.html" class="hover:text-white">Accesibilidad</a></li>
           </ul>
         </div>
         <div class="space-y-2">
           <h4 class="font-semibold text-white mb-3">Información</h4>
           <ul class="space-y-2 text-slate-400 text-xs">
-            <li>Términos y condiciones</li>
-            <li>Horarios de atención: consulta disponibilidad por teléfono</li>
-            <li>Relación con inversionistas</li>
+            <li><a href="terminos.html" class="hover:text-white">Términos y condiciones</a></li>
+            <li><a href="contacto.html" class="hover:text-white">Horarios de atención</a></li>
+            <li><a href="inversionistas.html" class="hover:text-white">Relación con inversionistas</a></li>
           </ul>
         </div>
       </div>
@@ -429,11 +442,11 @@
         <span>© 2026 MACKSERVISEG SAS. Todos los derechos reservados.</span>
         <div class="flex items-center gap-4">
           <span>MACK CONTROL AGRO • Una Solución Integral</span>
-          <a href="https://www.facebook.com/groups/1884910058421189/user/61562045192323/" target="_blank" rel="noopener noreferrer" aria-label="Mackserviseg en Facebook" class="text-slate-400 hover:text-white">
-            <span class="font-display text-lg font-bold" aria-hidden="true">f</span>
+          <a href="https://www.facebook.com/groups/1884910058421189/user/61562045192323/" target="_blank" rel="noopener noreferrer" aria-label="Mackserviseg en Facebook" class="social-link social-link-facebook">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.55 21v-8h2.67l.4-3.11h-3.07V7.91c0-.9.25-1.51 1.54-1.51h1.64V3.62C15.94 3.5 15.15 3.44 14.13 3.44c-2.4 0-4.04 1.47-4.04 4.17v2.28H7.38V13h2.71v8h3.46z"/></svg>
           </a>
-          <a href="https://www.tiktok.com/@mackserviseg?_r=1&_t=ZS-9CJyKLZ6eGc" target="_blank" rel="noopener noreferrer" aria-label="Mackserviseg en TikTok" class="text-slate-400 hover:text-white">
-            <i data-lucide="music-2" class="h-5 w-5"></i>
+          <a href="https://www.tiktok.com/@mackserviseg?_r=1&_t=ZS-9CJyKLZ6eGc" target="_blank" rel="noopener noreferrer" aria-label="Mackserviseg en TikTok" class="social-link social-link-tiktok">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.59 6.69a4.79 4.79 0 0 1-3.77-4.25V2h-3.63v13.67a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6.05.88.14V9.2a6.5 6.5 0 1 0 5.65 6.47V8.68a8.36 8.36 0 0 0 4.88 1.57V6.62c-.38.04-.74.07-1.11.07z"/></svg>
           </a>
         </div>
       </div>
@@ -448,9 +461,7 @@
     <header class="sticky top-0 z-40 glass-nav border-b border-white/10">
       <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center p-1 shrink-0 overflow-hidden">
-            <img src="img/logo-mackserviseg.png" alt="Logo Mackserviseg" class="w-full h-full object-contain" onerror="this.outerHTML='<span class=\'font-display font-bold text-ducati\'>M</span>'" />
-          </div>
+          <img src="img/Logotipo_con_Slogan_sin_fondo.png" alt="Mackserviseg SAS" class="app-brand-logo h-9 w-32 sm:w-40 object-contain shrink-0" />
           <div class="min-w-0 text-left truncate">
             <p id="app-user-name" class="text-sm font-bold text-white truncate">Usuario</p>
             <p id="app-user-role" class="text-[11px] text-blue-400 font-medium truncate"></p>
@@ -472,11 +483,6 @@
             <h2 class="font-display text-2xl font-bold text-white">Bitácora Operativa en Vivo</h2>
             <p class="text-xs text-slate-400">Registro cronológico de rondas y novedades por galpón</p>
           </div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="shareWhatsApp()" class="px-4 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-600/30 transition squash-btn">
-              <i data-lucide="message-circle" class="w-4 h-4"></i> WhatsApp
-            </button>
-          </div>
         </div>
 
         <div class="flex flex-wrap gap-3">
@@ -490,6 +496,7 @@
           </select>
         </div>
 
+        <p id="pending-reports-status" class="hidden text-xs text-amber-300" role="status" aria-live="polite"></p>
         <div id="logs-list" class="space-y-3"></div>
       </section>
 
@@ -497,8 +504,8 @@
       <section id="tab-scan" class="hidden space-y-5">
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="font-display text-2xl font-bold text-white">Registrar en galpón</h2>
-            <p class="text-xs text-slate-400">Escanee el código QR para cargar el galpón y las acciones de su rol</p>
+            <h2 class="font-display text-2xl font-bold text-white">Registrar una tarea</h2>
+            <p class="text-xs text-slate-400">Escanea el código del galpón o encuéntralo en la lista.</p>
           </div>
           <span id="gps-status" class="px-3 py-1 rounded-full bg-white/5 text-slate-300 text-xs font-semibold flex items-center gap-1.5">
             <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> GPS Verificado
@@ -517,8 +524,23 @@
             <p id="scanned-shed-name" class="mt-1 text-lg font-bold text-white"></p>
             <p id="scanned-farm-name" class="mt-1 text-xs text-emerald-100"></p>
           </div>
-          <label for="scan-shed-select" class="block text-xs font-semibold text-slate-300">Seleccionar manualmente si no puede escanear:</label>
-          <select id="scan-shed-select" onchange="selectShedManually()" class="w-full bg-obsidian border border-white/15 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-klein"></select>
+          <div class="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-white">Elige un galpón sin escanear</h3>
+                <p class="mt-1 text-xs text-slate-400">Busca por granja o galpón. Para registrar, debes estar cerca del lugar.</p>
+              </div>
+              <span class="rounded-full border border-blue-400/20 bg-blue-400/10 px-2.5 py-1 text-[10px] font-semibold text-blue-200">Ubicación requerida</span>
+            </div>
+            <label for="scan-shed-search" class="sr-only">Buscar granja o galpón</label>
+            <input id="scan-shed-search" type="search" oninput="renderManualShedCards()"
+              placeholder="Buscar granja o galpón"
+              class="w-full rounded-xl border border-white/10 bg-obsidian px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-klein focus:outline-none" />
+            <div id="scan-shed-cards" class="grid gap-2 sm:grid-cols-2" aria-live="polite">
+              <p class="text-xs text-slate-400">Tus galpones aparecerán aquí.</p>
+            </div>
+          </div>
+          <select id="scan-shed-select" class="hidden" tabindex="-1" aria-hidden="true"></select>
           <div id="scan-actions-container" class="grid sm:grid-cols-2 gap-3 pt-2"></div>
         </div>
       </section>
@@ -543,7 +565,7 @@
               <i data-lucide="arrow-left" class="w-5 h-5"></i>
             </button>
             <h3 id="organization-detail-title" class="text-center font-display text-2xl font-bold text-white truncate"></h3>
-            <div class="flex flex-wrap justify-center gap-2 border-t border-white/10 pt-4">
+            <div class="flex flex-wrap justify-center gap-3 border-t border-white/10 pt-4">
               <button id="organization-create-admin-button" onclick="openNewUserModal('organization-admin')"
                 class="hidden btn-outline px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
                 <i data-lucide="user-plus" class="w-4 h-4"></i> Crear administrador
@@ -575,6 +597,7 @@
           </div>
 
           <div id="organization-content" class="space-y-6">
+            <p id="organization-farm-quota-status" class="text-xs text-slate-400"></p>
             <section class="space-y-3">
               <div>
                 <h4 class="font-display text-lg font-bold text-white">Administradores de la avícola</h4>
@@ -593,6 +616,7 @@
 
         </section>
         <section id="farm-detail-view" class="hidden space-y-5">
+          <div id="farm-detail-main">
           <header class="space-y-4">
             <button type="button" onclick="closeFarmDetail()" class="btn-outline inline-flex rounded-xl p-2.5"
               aria-label="Volver a la avícola" title="Volver a la avícola">
@@ -608,9 +632,141 @@
                 class="hidden btn-primary px-4 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn">
                 <i data-lucide="plus" class="w-4 h-4"></i> Nuevo galpón
               </button>
+              <button id="farm-detail-inventory-button" type="button" onclick="openFarmInventory()"
+                class="hidden btn-outline px-3 py-2.5 rounded-xl text-xs font-semibold items-center gap-1.5">
+                <i data-lucide="package" class="w-4 h-4"></i> Insumos
+              </button>
             </div>
           </header>
           <div id="sheds-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+          </div>
+          <section id="farm-inventory-view" class="hidden space-y-5">
+            <header class="flex items-center justify-between gap-3">
+              <button type="button" onclick="closeFarmSubpage()" class="btn-outline rounded-xl px-3 py-2 text-xs">← Volver a la granja</button>
+              <h3 id="inventory-farm-title" class="font-display text-xl font-bold text-white"></h3>
+            </header>
+            <div id="inventory-permission-note" class="hidden rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100"></div>
+            <form id="inventory-item-form" onsubmit="createInventoryItem(event)" class="hidden p-4 rounded-2xl glass-panel border border-white/10 space-y-3">
+              <h4 class="font-semibold text-white">Crear insumo</h4>
+              <div class="grid sm:grid-cols-2 gap-3">
+                <label class="text-xs text-slate-300">Nombre
+                  <input id="inventory-item-name" list="inventory-item-catalog" required maxlength="120" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+                  <datalist id="inventory-item-catalog">
+                    <option value="Alimento iniciador"></option><option value="Alimento de crecimiento"></option><option value="Alimento finalizador"></option>
+                    <option value="Vitaminas y electrolitos"></option><option value="Vacuna"></option><option value="Desinfectante"></option>
+                    <option value="Desparasitante"></option><option value="Viruta o cascarilla"></option><option value="Guantes desechables"></option>
+                    <option value="Repuesto de comedero"></option><option value="Repuesto de bebedero"></option><option value="Insumo propio"></option>
+                  </datalist>
+                </label>
+                <label class="text-xs text-slate-300">Categoría
+                  <select id="inventory-item-category" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white">
+                    <option value="ALIMENTO">Alimento</option><option value="VETERINARIO">Veterinario o medicina</option>
+                    <option value="VACUNA">Vacunas</option><option value="LIMPIEZA">Limpieza</option><option value="BIOSEGURIDAD">Bioseguridad</option>
+                    <option value="CAMA">Cama y material de piso</option><option value="EQUIPO">Equipo</option><option value="REPUESTO">Repuestos</option><option value="OTRO">Otro</option>
+                  </select>
+                </label>
+                <label class="text-xs text-slate-300">Unidad
+                  <input id="inventory-item-unit" required maxlength="30" value="unidades" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+                </label>
+                <label class="text-xs text-slate-300">Alerta de stock mínimo
+                  <input id="inventory-item-minimum" type="number" min="0" step="0.01" value="0" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+                </label>
+                <label class="text-xs text-slate-300">Código de barras (opcional)
+                  <span class="mt-1 flex gap-2">
+                    <input id="inventory-item-barcode" maxlength="80" inputmode="numeric" class="min-w-0 flex-1 bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+                    <button type="button" onclick="startBarcodeScan()" class="btn-outline rounded-xl px-3 text-xs" aria-label="Escanear código de barras">Escanear</button>
+                  </span>
+                </label>
+                <label class="text-xs text-slate-300">Proveedor (opcional)
+                  <input id="inventory-item-supplier" maxlength="120" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+                </label>
+                <label class="text-xs text-slate-300 sm:col-span-2">Descripción (opcional)
+                  <textarea id="inventory-item-description" rows="2" maxlength="500" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white"></textarea>
+                </label>
+              </div>
+              <button type="submit" class="btn-primary rounded-xl px-4 py-2.5 text-xs font-semibold">Guardar insumo</button>
+            </form>
+            <form id="inventory-movement-form" onsubmit="registerInventoryMovement(event)" class="hidden p-4 rounded-2xl glass-panel border border-white/10 space-y-3">
+              <h4 class="font-semibold text-white">Agregar existencias a la bodega</h4>
+              <input id="inventory-movement-type" type="hidden" value="ENTRADA_BODEGA" />
+              <div class="grid sm:grid-cols-2 gap-3">
+                <label class="text-xs text-slate-300">Insumo
+                  <select id="inventory-movement-item" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white"></select>
+                </label>
+                <label class="text-xs text-slate-300">Cantidad
+                  <input id="inventory-movement-quantity" type="number" min="0.01" step="0.01" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+                </label>
+              </div>
+              <label class="block text-xs text-slate-300">Observaciones
+                <input id="inventory-movement-notes" maxlength="500" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+              </label>
+              <p class="text-[11px] text-slate-400">El uso de alimento se registra desde el galpón o en “Registrar una tarea”.</p>
+              <button type="submit" class="btn-primary rounded-xl px-4 py-2.5 text-xs font-semibold">Guardar entrada</button>
+            </form>
+            <div>
+              <h4 class="mb-3 font-semibold text-white">Inventario de la granja</h4>
+              <div id="inventory-items-list" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="mb-3 font-semibold text-white">Movimientos recientes</h4>
+              <div id="inventory-movements-list" class="space-y-2"></div>
+            </div>
+          </section>
+          <section id="shed-detail-view" class="hidden space-y-5">
+            <header class="flex flex-wrap items-center justify-between gap-3">
+              <button type="button" onclick="closeShedDetail()" class="btn-outline rounded-xl px-3 py-2 text-xs">← Volver a la granja</button>
+              <h3 id="shed-detail-title" class="font-display text-xl font-bold text-white"></h3>
+            </header>
+            <div class="flex flex-wrap gap-2">
+              <button id="shed-detail-qr" type="button" class="btn-outline rounded-xl px-3 py-2 text-xs">Ver QR</button>
+              <button id="shed-detail-calibrate" type="button" class="btn-outline rounded-xl px-3 py-2 text-xs">Calibrar ubicación GPS</button>
+              <button id="shed-detail-metrics-button" type="button" onclick="switchTab('metrics')" class="hidden btn-secondary rounded-xl px-3 py-2 text-xs">Ver más en Métricas</button>
+              <button id="shed-detail-feed-button" type="button" onclick="triggerShedReport('Suministro de alimento / concentrado')" class="hidden btn-primary rounded-xl px-3 py-2 text-xs">Registrar alimento</button>
+              <button id="shed-detail-mortality-button" type="button" onclick="triggerShedReport('Retiro y conteo de mortalidad')" class="hidden btn-outline rounded-xl px-3 py-2 text-xs">Registrar mortalidad</button>
+            </div>
+            <p id="shed-detail-location" class="text-xs text-slate-400"></p>
+            <section class="rounded-2xl glass-panel border border-white/10 p-4">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 class="font-semibold text-white">Lote de aves</h4>
+                  <p class="mt-1 text-[11px] text-slate-400">Lleva el conteo de ingresos, mortalidad y salida.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button id="shed-cycle-start" type="button" onclick="openFlockCycleForm()" class="hidden btn-outline rounded-xl px-3 py-2 text-xs">Registrar llegada</button>
+                  <button id="shed-cycle-close" type="button" onclick="closeCurrentFlockCycle()" class="hidden btn-secondary rounded-xl px-3 py-2 text-xs">Registrar salida del lote</button>
+                </div>
+              </div>
+              <div id="shed-flock-summary" aria-live="polite"></div>
+            </section>
+            <div>
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 class="font-semibold text-white">Insumos utilizados</h4>
+                  <p class="text-[11px] text-slate-400">Movimientos recientes de este galpón.</p>
+                </div>
+                <label class="text-[11px] text-slate-400">Mostrar
+                  <select id="shed-detail-movement-count" onchange="renderShedDetail(db.sheds.find(item => item.id === currentShedDetailId))" class="ml-1 rounded-lg border border-white/10 bg-obsidian px-2 py-1 text-white">
+                    <option>5</option><option>10</option><option>15</option><option>20</option>
+                  </select>
+                </label>
+              </div>
+              <div id="shed-detail-movements" class="space-y-2"></div>
+            </div>
+            <div>
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 class="font-semibold text-white">Reportes del galpón</h4>
+                  <p class="text-[11px] text-slate-400">Últimos reportes registrados.</p>
+                </div>
+                <label class="text-[11px] text-slate-400">Mostrar
+                  <select id="shed-detail-report-count" onchange="renderShedDetail(db.sheds.find(item => item.id === currentShedDetailId))" class="ml-1 rounded-lg border border-white/10 bg-obsidian px-2 py-1 text-white">
+                    <option>5</option><option>10</option><option>15</option><option>20</option>
+                  </select>
+                </label>
+              </div>
+              <div id="shed-detail-reports" class="space-y-2"></div>
+            </div>
+          </section>
         </section>
       </section>
 
@@ -627,6 +783,13 @@
           <div class="space-y-2">
             <label for="admin-organization-select" class="block text-xs font-semibold text-slate-300">Perfil Avícola:</label>
             <select id="admin-organization-select" onchange="renderAdminPanel()" class="w-full sm:w-96 bg-obsidian border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white"></select>
+          </div>
+          <div id="admin-quota-controls" class="flex flex-wrap items-end gap-3">
+            <label class="text-xs text-slate-300">Granjas activas permitidas
+              <input id="admin-farm-quota" type="number" min="1" max="500" class="mt-1 block w-36 bg-obsidian border border-white/15 rounded-xl px-3 py-2 text-sm text-white" />
+            </label>
+            <button type="button" onclick="saveFarmQuota()" class="btn-outline rounded-xl px-4 py-2.5 text-xs font-semibold">Guardar cupo pagado</button>
+            <span id="admin-farm-quota-summary" class="text-xs text-slate-400"></span>
           </div>
           <div id="admin-plan-controls" class="space-y-2 pt-2">
             <p class="text-xs text-slate-300 font-semibold">Plan de la granja seleccionada:</p>
@@ -645,10 +808,86 @@
           <div class="pt-3 space-y-2">
             <p class="text-xs text-slate-300 font-semibold">Interruptores de roles habilitados para el dueño de esta granja:</p>
             <div id="role-switches-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-            <p id="admin-no-farms" class="hidden text-xs text-slate-400">Esta avícola aún no tiene granjas. Crea una desde Galpones para asignar un plan.</p>
+            <p id="admin-no-farms" class="hidden text-xs text-slate-400">Esta avícola aún no tiene granjas. Crea una desde la sección Granjas para asignar un plan.</p>
           </div>
         </div>
 
+        <section id="role-preview-panel" class="hidden space-y-4 rounded-2xl glass-panel border border-emerald-500/30 p-5">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="font-display text-xl font-bold text-white">Vista de prueba de roles</h2>
+              <p class="mt-1 text-xs text-slate-400">Avícola Demostración Mack · información ficticia, solo para revisar pantallas.</p>
+            </div>
+            <span class="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-200">Solo vista · no guarda cambios</span>
+          </div>
+          <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4">
+            <div class="space-y-3">
+              <label class="block text-xs text-slate-300">Vista del rol
+                <select id="role-preview-select" onchange="renderRolePreview()" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white">
+                  <option value="organization_owner">Dueño de avícola</option><option value="gerente_general">Gerente general</option><option value="gerente_regional">Gerente regional</option>
+                  <option value="supervisor">Supervisor</option><option value="organization_admin">Administrador de avícola</option>
+                  <option value="farm_admin">Administrador de granja</option><option value="vigilante">Vigilante / Portero</option>
+                  <option value="galponero">Galponero</option><option value="aux_galpon">Auxiliar de galpón</option>
+                  <option value="mantenimiento">Mantenimiento</option><option value="aux_mantenimiento">Auxiliar de mantenimiento</option>
+                  <option value="veterinario">Veterinario</option><option value="agronomo">Ingeniero agrónomo</option>
+                  <option value="vacunador">Vacunador / Sanidad</option><option value="personalizado">Rol personalizado combinado</option>
+                </select>
+              </label>
+              <div id="role-preview-users" class="space-y-2"></div>
+            </div>
+            <div class="space-y-3">
+              <div class="rounded-xl border border-white/10 bg-white/5 p-3">
+                <p class="text-sm font-semibold text-white">Granja El Manantial · DEMO</p>
+                <p class="mt-1 text-xs text-slate-400">Galpón A-01 · Lote Ross 308 · día 14 · 1.000 aves simuladas</p>
+                <p class="mt-1 text-xs text-slate-400">Alimento: 320 kg · Mortalidad: 7 aves · Novedades: 2</p>
+              </div>
+              <div>
+                <h3 class="mb-2 text-xs font-semibold text-slate-300">Acciones que se mostrarían</h3>
+                <div id="role-preview-actions" class="grid sm:grid-cols-2 gap-2"></div>
+              </div>
+              <p class="text-[11px] text-slate-400">Esta muestra no cambia tu sesión, no crea cuentas y no reemplaza una prueba de permisos en staging.</p>
+            </div>
+          </div>
+        </section>
+
+      </section>
+
+      <section id="tab-metrics" class="hidden space-y-5">
+        <header>
+          <h2 class="font-display text-2xl font-bold text-white">Métricas operativas</h2>
+          <p class="text-xs text-slate-400">Reportes por avícola, granja y galpón. El filtro mensual controla las gráficas y exportaciones.</p>
+        </header>
+        <div class="flex flex-wrap gap-3">
+          <select id="metrics-organization" onchange="loadMetrics()" class="bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200"></select>
+          <select id="metrics-farm" onchange="loadMetrics()" class="bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200"></select>
+          <select id="metrics-shed" onchange="loadMetrics()" class="bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200"></select>
+          <label class="text-xs text-slate-300">Mes
+            <input id="metrics-month" type="month" onchange="loadMetrics()" class="ml-1 bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs text-white" />
+          </label>
+          <label class="text-xs text-slate-300">Reporte
+            <select id="metrics-report-category" class="ml-1 bg-surface border border-white/10 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="all">Todo</option><option value="bitacora">Bitácora</option><option value="mortalidad">Mortalidad</option>
+              <option value="alimento">Alimento</option><option value="inventario">Inventario</option><option value="ciclos">Ciclos</option>
+            </select>
+          </label>
+          <button type="button" onclick="downloadMetricsCsv()" class="btn-outline rounded-xl px-3 py-2 text-xs">Descargar para Excel</button>
+          <button type="button" onclick="downloadMetricsPdf()" class="btn-secondary rounded-xl px-3 py-2 text-xs">Descargar PDF</button>
+        </div>
+        <p id="metrics-status" class="text-xs text-slate-400" role="status" aria-live="polite"></p>
+        <div id="metrics-overall-status" class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200"></div>
+        <p id="metrics-feed-guidance" class="text-xs text-slate-400">El consumo se muestra según lo registrado. La comparación con una tabla de crianza debe tomarse como orientación, no como diagnóstico.</p>
+        <div id="metrics-summary" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div class="grid lg:grid-cols-2 gap-4">
+          <article class="p-4 rounded-2xl glass-panel border border-white/10">
+            <h3 class="mb-4 font-semibold text-white">Actividad por día</h3>
+            <div id="metrics-daily-chart" class="space-y-2"></div>
+          </article>
+          <article class="p-4 rounded-2xl glass-panel border border-white/10">
+            <h3 class="mb-4 font-semibold text-white">Actividad por tipo</h3>
+            <div id="metrics-type-chart" class="space-y-2"></div>
+          </article>
+        </div>
+        <div id="metrics-report-list" class="space-y-2"></div>
       </section>
 
       <section id="tab-profile" class="hidden space-y-5">
@@ -687,6 +926,10 @@
             Filtrar por avícola
             <select id="profile-users-organization-filter" onchange="renderProfileView()" class="mt-1 w-full sm:w-96 bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white"></select>
           </label>
+          <label id="edit-user-inventory-permission" class="hidden flex items-start gap-2 rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-slate-200">
+            <input id="edit-user-can-manage-inventory" type="checkbox" class="mt-0.5 accent-blue-500" />
+            <span>Puede gestionar inventario y movimientos de esta granja.</span>
+          </label>
           <div id="profile-users-list" class="grid sm:grid-cols-2 gap-3"></div>
         </div>
         <button type="button" onclick="logout()" class="btn-outline rounded-xl px-4 py-3 text-sm font-semibold text-red-300">Cerrar sesión</button>
@@ -695,7 +938,7 @@
 
     <!-- Bottom Tab Bar -->
     <nav class="fixed bottom-0 inset-x-0 z-40 glass-nav border-t border-white/10">
-      <div id="app-tab-bar" class="max-w-2xl mx-auto grid grid-cols-5 h-16">
+      <div id="app-tab-bar" class="max-w-3xl mx-auto grid grid-cols-6 h-16">
         <button onclick="switchTab('logs')" data-tab="logs" class="tab-btn active flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
           <i data-lucide="clipboard-list" class="w-5 h-5"></i>
           <span>Bitácora</span>
@@ -706,11 +949,15 @@
         </button>
         <button onclick="switchTab('sheds')" data-tab="sheds" class="tab-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
           <i data-lucide="warehouse" class="w-5 h-5"></i>
-          <span>Galpones</span>
+          <span>Granjas</span>
         </button>
         <button onclick="switchTab('admin')" data-tab="admin" id="nav-tab-admin" class="tab-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
           <i data-lucide="sliders" class="w-5 h-5"></i>
           <span>Roles / Red</span>
+        </button>
+        <button onclick="switchTab('metrics')" data-tab="metrics" id="nav-tab-metrics" class="tab-btn hidden flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
+          <i data-lucide="chart-no-axes-column-increasing" class="w-5 h-5"></i>
+          <span>Métricas</span>
         </button>
         <button onclick="switchTab('profile')" data-tab="profile" class="tab-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400">
           <i data-lucide="user-round" class="w-5 h-5"></i>
@@ -783,6 +1030,58 @@
     </div>
   </div>
 
+  <div id="modal-barcode-scan" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-5 space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="font-display text-lg font-bold text-white">Escanear código de barras</h3>
+        <button type="button" onclick="stopBarcodeScan()" class="btn-outline rounded-lg p-2" aria-label="Cerrar cámara"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="barcode-reader" class="overflow-hidden rounded-xl"></div>
+      <p id="barcode-scan-status" class="text-xs text-slate-400" role="status" aria-live="polite">Apunta la cámara al código del producto.</p>
+    </div>
+  </div>
+
+  <div id="modal-edit-inventory-item" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <form onsubmit="saveInventoryItem(event)" class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl glass-panel border border-white/15 p-5 space-y-3">
+      <h3 class="font-display text-lg font-bold text-white">Editar insumo</h3>
+      <input id="edit-inventory-item-id" type="hidden" />
+      <label class="block text-xs text-slate-300">Nombre
+        <input id="edit-inventory-item-name" required maxlength="120" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+      </label>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <label class="block text-xs text-slate-300">Categoría
+          <select id="edit-inventory-item-category" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white">
+            <option value="ALIMENTO">Alimento</option><option value="VETERINARIO">Veterinario o medicina</option>
+            <option value="VACUNA">Vacunas</option><option value="LIMPIEZA">Limpieza</option><option value="BIOSEGURIDAD">Bioseguridad</option>
+            <option value="CAMA">Cama y material de piso</option><option value="EQUIPO">Equipo</option><option value="REPUESTO">Repuestos</option><option value="OTRO">Otro</option>
+          </select>
+        </label>
+        <label class="block text-xs text-slate-300">Unidad
+          <input id="edit-inventory-item-unit" required maxlength="30" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="block text-xs text-slate-300">Alerta de stock mínimo
+          <input id="edit-inventory-item-minimum" type="number" min="0" step="0.01" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="block text-xs text-slate-300">Código de barras
+          <span class="mt-1 flex gap-2">
+            <input id="edit-inventory-item-barcode" maxlength="80" inputmode="numeric" class="min-w-0 flex-1 bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+            <button type="button" onclick="startBarcodeScan('edit-inventory-item-barcode')" class="btn-outline rounded-xl px-3 text-xs">Escanear</button>
+          </span>
+        </label>
+        <label class="block text-xs text-slate-300 sm:col-span-2">Proveedor (opcional)
+          <input id="edit-inventory-item-supplier" maxlength="120" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+        </label>
+      </div>
+      <label class="block text-xs text-slate-300">Descripción (opcional)
+        <textarea id="edit-inventory-item-description" rows="2" maxlength="500" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white"></textarea>
+      </label>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-edit-inventory-item')" class="btn-outline rounded-xl px-4 py-2 text-xs">Cancelar</button>
+        <button type="submit" class="btn-primary rounded-xl px-4 py-2 text-xs font-semibold">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+
   <div id="modal-password-update" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <form onsubmit="changePassword(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
       <h3 class="font-display text-xl font-bold text-white">Crear una contraseña nueva</h3>
@@ -812,9 +1111,47 @@
         <label class="block text-xs text-slate-300 mb-1">Nombre del Galpón</label>
         <input id="new-shed-name" type="text" required placeholder="Ej: Galpón 04 - Engorde" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
       </div>
+      <div class="space-y-2">
+        <button type="button" onclick="captureNewShedLocation()" class="btn-outline rounded-xl px-3 py-2 text-xs">Capturar ubicación GPS del galpón</button>
+        <p id="new-shed-gps-status" class="text-[11px] text-slate-400">Opcional al crear. Sin ubicación calibrada, el registro manual quedará bloqueado.</p>
+        <input id="new-shed-latitude" type="hidden" />
+        <input id="new-shed-longitude" type="hidden" />
+      </div>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('modal-new-shed')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
         <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Generar QR</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-new-flock-cycle" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <form onsubmit="createFlockCycle(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
+      <h3 class="font-display text-xl font-bold text-white">Registrar llegada de aves</h3>
+      <label class="block text-xs text-slate-300">Nombre del lote
+        <input id="flock-cycle-name" required maxlength="120" placeholder="Ej. Lote 2026-01" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block text-xs text-slate-300">Línea
+          <select id="flock-cycle-breed" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white">
+            <option value="ROSS_308">Ross 308</option>
+            <option value="OTHER">Otra</option>
+          </select>
+        </label>
+        <label class="block text-xs text-slate-300">Lote
+          <select id="flock-cycle-sex" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white">
+            <option value="MIXED">Mixto</option>
+            <option value="MALE">Machos</option>
+            <option value="FEMALE">Hembras</option>
+          </select>
+        </label>
+      </div>
+      <label class="block text-xs text-slate-300">Aves recibidas
+        <input id="flock-cycle-birds" type="number" min="1" step="1" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      </label>
+      <p class="text-[11px] text-slate-400">La comparación de consumo es orientativa y no reemplaza el criterio del veterinario.</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-new-flock-cycle')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
+        <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Guardar lote</button>
       </div>
     </form>
   </div>
@@ -839,6 +1176,10 @@
         <select id="new-user-custom-role" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
       </div>
       <div id="new-user-farm-assignments" class="space-y-3"></div>
+      <label id="new-user-inventory-permission" class="hidden flex items-start gap-2 rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-slate-200">
+        <input id="new-user-can-manage-inventory" type="checkbox" class="mt-0.5 accent-blue-500" />
+        <span><strong>Permiso de insumos:</strong> puede gestionar inventario y movimientos de las granjas asignadas.</span>
+      </label>
       <p id="new-user-invitation-note" class="text-[11px] text-slate-400">Se enviará un correo de invitación para que la persona cree su contraseña.</p>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('modal-new-user')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
@@ -953,9 +1294,9 @@
 
   <!-- Modal Reportar Novedad -->
   <div id="modal-report" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-    <form onsubmit="submitDetailedReport(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
+    <form onsubmit="submitDetailedReport(event)" class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
       <h3 id="report-modal-title" class="font-display text-xl font-bold text-white">Reportar Novedad</h3>
-      <div>
+      <div id="report-type-section">
         <label class="block text-xs text-slate-300 mb-1">Tipo de Novedad</label>
         <select id="report-type" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white">
           <option>Malla o cerca perimetral rota</option>
@@ -965,11 +1306,28 @@
           <option>Otra novedad operativa</option>
         </select>
       </div>
-      <div>
-        <label class="block text-xs text-slate-300 mb-1">Observación / Detalle</label>
-        <textarea id="report-notes" rows="3" required placeholder="Describe lo observado..." class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></textarea>
+      <div id="report-structured-section" class="hidden space-y-3">
+        <input id="report-cycle-id" type="hidden" />
+        <div id="report-feed-fields" class="hidden space-y-3">
+          <label class="block text-xs text-slate-300">Alimento utilizado
+            <select id="report-feed-item" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
+          </label>
+          <label class="block text-xs text-slate-300">Cantidad
+            <input id="report-feed-quantity" type="number" min="0.01" step="0.01" inputmode="decimal" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+          </label>
+        </div>
+        <div id="report-mortality-fields" class="hidden space-y-3">
+          <label class="block text-xs text-slate-300">Aves muertas
+            <input id="report-mortality-count" type="number" min="1" step="1" inputmode="numeric" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+          </label>
+          <p id="report-population-note" class="text-[11px] text-slate-400"></p>
+        </div>
       </div>
       <div>
+        <label id="report-operational-notes-label" for="report-operational-notes" class="block text-xs text-slate-300 mb-1">Observación / Detalle</label>
+        <textarea id="report-operational-notes" rows="3" placeholder="Agrega un detalle si hace falta..." class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"></textarea>
+      </div>
+      <div id="report-photo-section">
         <label for="report-photo" class="block text-xs text-slate-300 mb-1">Foto de evidencia (opcional)</label>
         <input id="report-photo" type="file" accept="image/*" capture="environment"
                class="w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white" />
@@ -985,6 +1343,9 @@
           <button type="button" onclick="resetReportPhoto()" class="btn-outline rounded-lg px-2.5 py-2 text-xs">Quitar</button>
         </div>
       </div>
+      <p id="report-photo-plan-note" class="hidden text-[11px] text-slate-400">
+        La evidencia fotográfica está disponible en los planes Operativo e Integral.
+      </p>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('modal-report')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
         <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Enviar Reporte</button>
@@ -994,6 +1355,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="pricing.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

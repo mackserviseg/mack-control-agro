@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0E14" />
+  <title>Horarios de atención y contacto | MACK CONTROL AGRO — MACKSERVISEG SAS</title>
+  <meta name="description" content="Dirección en Bogotá, teléfonos +57 310 268 4941 y +57 315 772 4280, WhatsApp, correo mackserviseg@gmail.com y horario lunes a sábado." />
+  <link rel="icon" type="image/png" href="img/Favicon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="pages.css" />
+</head>
+<body>
+  <div id="page-header"></div>
+  <main id="contenido">
+    <section class="page-hero">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Ruta de navegación"><a href="index.html">Inicio</a> / <span>Horarios de atención</span></nav>
+        <h1>Horarios y Canales de Atención</h1>
+        <p style="max-width:66ch;">Atención comercial y soporte para granjas en Bogotá y toda Colombia.</p>
+      </div>
+    </section>
+    <section class="section">
+      <div class="container doc-layout" style="grid-template-columns:0.95fr 1.05fr;">
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <article class="card">
+            <h3>Sede principal</h3>
+            <p><strong>Calle 75 N.º 27B - 20</strong><br />Barrios Unidos, Bogotá, D. C.</p>
+            <a class="btn btn-outline btn-sm" href="https://maps.google.com/?q=Calle+75+No.+27B-20+Barrios+Unidos+Bogota+Colombia" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a>
+          </article>
+          <article class="card">
+            <h3>Líneas telefónicas y WhatsApp</h3>
+            <p>Línea comercial: <a href="tel:+573102684941"><strong>+57 310 268 4941</strong></a><br />Línea alterna: <a href="tel:+573157724280"><strong>+57 315 772 4280</strong></a></p>
+            <a class="btn btn-primary btn-sm" href="https://wa.me/573102684941?text=Hola%20Mackserviseg%20SAS%2C%20quisiera%20informaci%C3%B3n%20sobre%20MACK%20CONTROL%20AGRO." target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>
+          </article>
+          <article class="card">
+            <h3>Correo electrónico</h3>
+            <p style="margin:0;"><a href="mailto:mackserviseg@gmail.com"><strong>mackserviseg@gmail.com</strong></a></p>
+          </article>
+          <article class="card">
+            <h3>Horario de atención</h3>
+            <p style="margin-bottom:4px;"><strong>Lunes a sábado:</strong> 7:00 a.m. a 6:00 p.m.</p>
+            <p style="margin:0;font-size:0.84rem;color:var(--text-muted);">Domingos y festivos: radicación por correo o WhatsApp con respuesta el siguiente día hábil.</p>
+          </article>
+        </div>
+
+        <article class="glass article">
+          <h2>Envíanos un mensaje</h2>
+          <p style="font-size:0.9rem;">Completa tus datos y abrimos WhatsApp con la solicitud lista.</p>
+          <form data-wa-form="Consulta desde web — MACK CONTROL AGRO">
+            <div class="form-grid">
+              <div class="field">
+                <label for="c-nombre">Nombre completo</label>
+                <input id="c-nombre" name="Nombre" type="text" required placeholder="Tu nombre" />
+              </div>
+              <div class="field">
+                <label for="c-tel">Teléfono / WhatsApp</label>
+                <input id="c-tel" name="Teléfono" type="tel" required placeholder="Ej. 310 000 0000" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="c-correo">Correo electrónico</label>
+              <input id="c-correo" name="Correo" type="email" required placeholder="correo@ejemplo.com" />
+            </div>
+            <div class="field">
+              <label for="c-tema">Asunto</label>
+              <select id="c-tema" name="Asunto">
+                <option>Planes y cotización por granja</option>
+                <option>Propuesta para 10+ granjas (−20%)</option>
+                <option>Soporte técnico de cuenta</option>
+                <option>Solicitud de datos / Habeas Data</option>
+                <option>Otro asunto</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="c-msg">Mensaje</label>
+              <textarea id="c-msg" name="Mensaje" required placeholder="Cuéntanos brevemente qué necesitas..."></textarea>
+            </div>
+            <label class="check-row">
+              <input type="checkbox" name="autorizacion" required />
+              <span>Autorizo el tratamiento de estos datos según la <a href="privacidad.html">Política de privacidad</a>.</span>
+            </label>
+            <div class="actions-row">
+              <button class="btn btn-primary" type="submit">Enviar por WhatsApp</button>
+              <a class="btn btn-outline" href="mailto:mackserviseg@gmail.com">Enviar correo</a>
+            </div>
+            <div class="feedback" role="status"></div>
+          </form>
+        </article>
+      </div>
+    </section>
+  </main>
+  <div id="page-footer"></div>
+  <script src="layout-pages.js"></script>
+</body>
+</html>

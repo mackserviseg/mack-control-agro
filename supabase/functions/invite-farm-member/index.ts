@@ -59,6 +59,10 @@ Deno.serve(async (request) => {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return Response.json({ error: "Invalid member details." }, { status: 400, headers: corsHeaders });
     }
+    if (body.canManageInventory !== undefined &&
+      typeof body.canManageInventory !== "boolean") {
+      return Response.json({ error: "Inventory permission must be a boolean." }, { status: 400, headers: corsHeaders });
+    }
 
     const callerId = authData.user.id;
     const { data: platformAdmin, error: platformError } = await admin.from("platform_admins")
@@ -122,6 +126,10 @@ Deno.serve(async (request) => {
     }
 
     const canManageOrganization = isPlatformAdmin || Boolean(orgAdmin);
+    const grantInventoryPermission = body.canManageInventory === true;
+    if (grantInventoryPermission && !canManageOrganization) {
+      return Response.json({ error: "Only a platform or organization administrator can grant inventory management." }, { status: 403, headers: corsHeaders });
+    }
     if (!canManageOrganization) {
       const { data: callerMemberships, error: callerMembershipError } = await admin.from("farm_members")
         .select("farm_id, role").eq("user_id", callerId).in("farm_id", farmIds);
@@ -186,6 +194,7 @@ Deno.serve(async (request) => {
         customRoleId,
         allSheds,
         shedIds,
+        canManageInventory: grantInventoryPermission,
       });
     }
 
@@ -205,6 +214,19 @@ Deno.serve(async (request) => {
       console.error("Invitation sent but farm assignments failed:", assignmentError);
       return Response.json({
         error: `Invitation sent, but farm assignment failed: ${assignmentError.message}`,
+      }, { status: 500, headers: corsHeaders });
+    }
+    const { error: inventoryPermissionError } = await admin.rpc("apply_user_inventory_permissions", {
+      target_user_id: inviteData.user.id,
+      assignments: normalizedAssignments.map((assignment) => ({
+        farmId: assignment.farmId,
+        canManageInventory: assignment.canManageInventory,
+      })),
+    });
+    if (inventoryPermissionError) {
+      console.error("Invitation sent but inventory permissions failed:", inventoryPermissionError);
+      return Response.json({
+        error: `Invitation sent, but inventory permissions could not be saved: ${inventoryPermissionError.message}`,
       }, { status: 500, headers: corsHeaders });
     }
 

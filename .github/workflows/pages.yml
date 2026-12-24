@@ -28,7 +28,7 @@ jobs:
       - name: Prepare site files
         run: |
           mkdir _site
-          cp index.html app.js styles.css service-worker.js manifest.webmanifest supabase-config.js _site/
+          cp index.html accesibilidad.html acerca.html activar.html contacto.html inversionistas.html privacidad.html seguridad.html terminos.html app.js styles.css service-worker.js manifest.webmanifest supabase-config.js pricing.js layout-pages.js pages.css _site/
           cp -R img _site/img
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3

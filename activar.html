@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0E14" />
+  <title>Solicitar activación | MACK CONTROL AGRO — MACKSERVISEG SAS</title>
+  <meta name="description" content="Elige tu plan (Vigía, Operativo o Integral) y número de granjas para solicitar activación con descuento automático (−20% en 10+ granjas)." />
+  <link rel="icon" type="image/png" href="img/Favicon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="pages.css" />
+</head>
+<body>
+  <div id="page-header"></div>
+  <main id="contenido">
+    <section class="page-hero">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Ruta de navegación"><a href="index.html">Inicio</a> / <a href="index.html#planes">Planes</a> / <span>Solicitar activación</span></nav>
+        <h1>Solicitud de Activación</h1>
+        <p style="max-width:68ch;">Ajusta el plan y la cantidad de granjas; el resumen recalcula al instante la tarifa unitaria y tu ahorro frente al valor base.</p>
+      </div>
+    </section>
+    <section class="section">
+      <div class="container doc-layout" style="grid-template-columns:1.15fr 0.85fr;">
+        <article class="glass article">
+          <h2>Configura tu cuenta</h2>
+          <form id="activar-form">
+            <div class="form-grid">
+              <div class="field">
+                <label for="act-plan">Plan deseado</label>
+                <select id="act-plan">
+                  <option value="vigia">Plan Vigía (hasta 10 galpones/granja)</option>
+                  <option value="operativo" selected>Plan Operativo (hasta 25 galpones/granja)</option>
+                  <option value="integral">Plan Integral (galpones ilimitados/granja)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="act-granjas">Cantidad de granjas</label>
+                <input id="act-granjas" type="number" min="1" max="30" value="1" required />
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="act-nombre">Nombre completo</label><input id="act-nombre" type="text" required placeholder="Responsable de la cuenta" /></div>
+              <div class="field"><label for="act-empresa">Empresa o grupo avícola</label><input id="act-empresa" type="text" required placeholder="Nombre comercial" /></div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="act-tel">Teléfono / WhatsApp</label><input id="act-tel" type="tel" required placeholder="Ej. 310 000 0000" /></div>
+              <div class="field"><label for="act-correo">Correo electrónico</label><input id="act-correo" type="email" required placeholder="correo@empresa.com" /></div>
+            </div>
+            <div class="field"><label for="act-ciudad">Departamento y municipio principal</label><input id="act-ciudad" type="text" required placeholder="Ej. Cundinamarca — Fusagasugá" /></div>
+            <div class="field"><label for="act-notas">Observaciones (opcional)</label><textarea id="act-notas" placeholder="Número aproximado de galpones, roles iniciales o fecha deseada de arranque."></textarea></div>
+            <label class="check-row"><input type="checkbox" required /><span>He leído los <a href="terminos.html">Términos y condiciones</a> y autorizo el uso de mis datos según la <a href="privacidad.html">Política de privacidad</a>.</span></label>
+            <div class="actions-row">
+              <button class="btn btn-primary" type="submit">Enviar solicitud por correo</button>
+              <button class="btn btn-outline" type="button" id="act-mail-btn">Enviar por WhatsApp</button>
+            </div>
+            <div class="feedback" id="act-feedback" role="status"></div>
+          </form>
+        </article>
+        <aside class="glass summary-card" aria-live="polite">
+          <h2 style="font-size:1.3rem;margin-bottom:12px;">Resumen estimado (COP)</h2>
+          <div class="sum-line"><span>Plan</span><strong id="sum-plan">Plan Operativo</strong></div>
+          <div class="sum-line"><span>Capacidad</span><strong id="sum-sheds">Hasta 25 galpones / puntos QR por granja</strong></div>
+          <div class="sum-line"><span>Granjas</span><strong id="sum-farms">1 granja</strong></div>
+          <div class="sum-line"><span>Escalón</span><strong id="sum-tier">1 a 3 granjas (base)</strong></div>
+          <div class="sum-line"><span>Valor por granja</span><strong id="sum-unit">$350.000 COP / granja</strong></div>
+          <div class="sum-line"><span>Ahorro vs. base</span><strong id="sum-saving">Tarifa base (desde 4 granjas baja)</strong></div>
+          <div class="sum-total">
+            <span style="color:var(--text-sec);font-weight:600;">Total mensual</span>
+            <strong id="sum-total">$350.000/mes</strong>
+          </div>
+          <p id="sum-annual" style="font-size:0.84rem;color:#86EFAC;margin:6px 0 16px;"></p>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Sin cobros automáticos en línea desde esta página. La activación se coordina directamente con el equipo de MACKSERVISEG SAS.</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <div id="page-footer"></div>
+  <script src="pricing.js"></script>
+  <script src="layout-pages.js"></script>
+</body>
+</html>
