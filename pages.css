@@ -111,7 +111,8 @@ li { margin-bottom: 0.45rem; }
   gap: 18px;
 }
 .p-brand { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.p-brand img { height: 42px; width: auto; max-width: 190px; object-fit: contain; }
+.p-brand-icon { width: 34px; height: 34px; object-fit: contain; }
+.p-brand-wordmark { height: 42px; width: auto; max-width: 190px; object-fit: contain; }
 .p-links {
   display: flex;
   align-items: center;
@@ -171,34 +172,6 @@ li { margin-bottom: 0.45rem; }
   font-size: 0.8rem;
 }
 .p-actions { display: flex; align-items: center; gap: 10px; }
-.p-menu-btn {
-  display: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-  font-size: 1.2rem;
-  cursor: pointer;
-}
-.p-mobile-menu {
-  display: none;
-  border-top: 1px solid var(--border);
-  background: #0F141E;
-  padding: 14px 0 22px;
-}
-.p-mobile-menu.open { display: block; }
-.p-mobile-menu ul { list-style: none; padding: 0; margin: 0 0 14px; }
-.p-mobile-menu a {
-  display: block;
-  padding: 11px 14px;
-  border-radius: 10px;
-  color: var(--text);
-  font-weight: 500;
-}
-.p-mobile-menu a:hover { background: rgba(0, 71, 171, 0.25); }
-
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -389,8 +362,18 @@ td strong { color: #fff; }
 .social-link svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
 
 @media (max-width: 1100px) {
-  .p-links, .p-actions { display: none; }
-  .p-menu-btn { display: inline-flex; align-items: center; justify-content: center; }
+  .p-nav-inner { height: auto; min-height: var(--nav-h); flex-wrap: wrap; gap: 0 12px; padding: 8px 0 4px; }
+  .p-brand { order: 1; }
+  .p-brand-icon { width: 36px; height: 36px; }
+  .p-brand-wordmark { display: none; }
+  .p-actions { display: flex; order: 2; margin-left: auto; gap: 6px; }
+  .p-actions .btn-outline { display: none; }
+  .p-actions .btn-primary { min-height: 36px; padding: 6px 10px; font-size: 0.75rem; white-space: nowrap; }
+  .p-nav-inner nav { order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .p-nav-inner nav::-webkit-scrollbar { display: none; }
+  .p-links { width: max-content; min-width: 100%; gap: 2px; }
+  .p-links a, .p-more summary { min-height: 36px; padding: 6px 9px; font-size: 0.8rem; white-space: nowrap; }
+  .p-more .p-dropdown { position: fixed; top: 112px; right: 12px; width: min(220px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; }
   .doc-layout { grid-template-columns: 1fr; }
   .toc, .summary-card { position: static; }
   .p-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

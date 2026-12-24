@@ -1814,13 +1814,18 @@ function getStructuredReportType(action) {
   return null;
 }
 
+function getFlockCycleAgeDays(startedAt, closedAt = null) {
+  const endTime = closedAt ? new Date(closedAt).getTime() : Date.now();
+  return Math.max(1, Math.floor((endTime - new Date(startedAt).getTime()) / 86400000) + 1);
+}
+
 async function loadFlockData(shedId) {
   if (!db.featureMigrationStatus.flock) {
     throw new Error('El registro de lotes requiere la migración de ciclos de crianza.');
   }
   const { data: cycles, error: cycleError } = await supabaseClient
     .from('flock_cycles')
-    .select('id, farm_id, shed_id, name, breed_code, sex, initial_birds, started_at, status, closed_at')
+    .select('id, farm_id, shed_id, name, breed_code, sex, initial_birds, started_at, status, closed_at, area_m2, closure_data')
     .eq('shed_id', shedId)
     .order('started_at', { ascending: false })
     .limit(10);
@@ -1840,8 +1845,10 @@ async function loadFlockData(shedId) {
     startedAt: cycle.started_at,
     status: cycle.status,
     closedAt: cycle.closed_at,
+    areaM2: cycle.area_m2 === null ? null : Number(cycle.area_m2),
+    closureData: cycle.closure_data || {},
     currentPopulation: Number(cycle.initial_birds),
-    ageDays: Math.max(1, Math.floor((Date.now() - new Date(cycle.started_at).getTime()) / 86400000) + 1)
+    ageDays: getFlockCycleAgeDays(cycle.started_at, cycle.closed_at)
   }));
   db.flockCycles = [
     ...db.flockCycles.filter(cycle => cycle.shedId !== shedId),
@@ -1852,9 +1859,9 @@ async function loadFlockData(shedId) {
   const cycleIds = mappedCycles.map(cycle => cycle.id);
   const eventsResult = cycleIds.length
     ? await supabaseClient.from('flock_events')
-      .select('id, cycle_id, event_type, quantity, unit, occurred_at')
+      .select('id, cycle_id, event_type, quantity, unit, metadata, occurred_at')
       .in('cycle_id', cycleIds)
-      .in('event_type', ['MORTALITY', 'EXIT'])
+      .in('event_type', ['FEED', 'MORTALITY', 'DISCARD', 'EXIT'])
       .order('occurred_at', { ascending: false })
       .limit(5000)
     : { data: [], error: null };
@@ -1867,6 +1874,7 @@ async function loadFlockData(shedId) {
     type: event.event_type,
     quantity: Number(event.quantity),
     unit: event.unit,
+    metadata: event.metadata || {},
     occurredAt: event.occurred_at
   }));
   db.flockEvents = [
@@ -1878,7 +1886,11 @@ async function loadFlockData(shedId) {
     cycle.exitedBirds = cycleEvents
       .filter(event => event.type === 'EXIT')
       .reduce((total, event) => total + event.quantity, 0);
+    cycle.discardedBirds = cycleEvents
+      .filter(event => event.type === 'DISCARD')
+      .reduce((total, event) => total + event.quantity, 0);
     cycle.currentPopulation = cycle.initialBirds - cycleEvents
+      .filter(event => ['MORTALITY', 'DISCARD', 'EXIT'].includes(event.type))
       .reduce((total, event) => total + event.quantity, 0);
   });
   return activeCycle;
@@ -1888,7 +1900,7 @@ async function loadFarmFlockData(farmId) {
   if (!db.featureMigrationStatus.flock) return;
   const { data: cycles, error: cycleError } = await supabaseClient
     .from('flock_cycles')
-    .select('id, farm_id, shed_id, name, breed_code, sex, initial_birds, started_at, status, closed_at')
+    .select('id, farm_id, shed_id, name, breed_code, sex, initial_birds, started_at, status, closed_at, area_m2, closure_data')
     .eq('farm_id', farmId)
     .eq('status', 'active')
     .order('started_at', { ascending: false })
@@ -1909,15 +1921,17 @@ async function loadFarmFlockData(farmId) {
     startedAt: cycle.started_at,
     status: cycle.status,
     closedAt: cycle.closed_at,
+    areaM2: cycle.area_m2 === null ? null : Number(cycle.area_m2),
+    closureData: cycle.closure_data || {},
     currentPopulation: Number(cycle.initial_birds),
-    ageDays: Math.max(1, Math.floor((Date.now() - new Date(cycle.started_at).getTime()) / 86400000) + 1)
+    ageDays: getFlockCycleAgeDays(cycle.started_at, cycle.closed_at)
   }));
   const cycleIds = mappedCycles.map(cycle => cycle.id);
   const eventsResult = cycleIds.length
     ? await supabaseClient.from('flock_events')
-      .select('id, cycle_id, event_type, quantity')
+    .select('id, cycle_id, event_type, quantity, unit, metadata, occurred_at')
       .in('cycle_id', cycleIds)
-      .in('event_type', ['MORTALITY', 'EXIT'])
+    .in('event_type', ['FEED', 'MORTALITY', 'DISCARD', 'EXIT'])
       .limit(5000)
     : { data: [], error: null };
   if (eventsResult.error) {
@@ -1927,11 +1941,15 @@ async function loadFarmFlockData(farmId) {
     id: event.id,
     cycleId: event.cycle_id,
     type: event.event_type,
-    quantity: Number(event.quantity)
+    quantity: Number(event.quantity),
+    unit: event.unit,
+    metadata: event.metadata || {},
+    occurredAt: event.occurred_at
   }));
   mappedCycles.forEach(cycle => {
     cycle.currentPopulation -= events
       .filter(event => event.cycleId === cycle.id)
+      .filter(event => ['MORTALITY', 'DISCARD', 'EXIT'].includes(event.type))
       .reduce((total, event) => total + event.quantity, 0);
   });
   db.flockCycles = [
@@ -1944,32 +1962,61 @@ async function loadFarmFlockData(farmId) {
   ];
 }
 
-function renderChickIllustration(growthScale, className = 'flock-chick', illustrationKey = 'detail') {
+function renderChickIllustration(
+  growthScale,
+  className = 'flock-chick',
+  illustrationKey = 'detail',
+  breedCode = 'ROSS_308',
+  ageDays = 1
+) {
   const gradientId = `flock-chick-${String(illustrationKey).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const palettes = {
+    ROSS_308: { highlight: '#fff3a6', body: '#facc15', shade: '#d97706', wing: '#fde68a', wingShade: '#f59e0b' },
+    COBB_500: { highlight: '#fff0bd', body: '#f4c95d', shade: '#bd741e', wing: '#f9df97', wingShade: '#d9a53b' },
+    OTHER: { highlight: '#f4edce', body: '#d9c98b', shade: '#9a7747', wing: '#e9d9a6', wingShade: '#b59456' }
+  };
+  const palette = palettes[breedCode] || palettes.OTHER;
+  const growth = Math.max(0, Math.min(1, (Number(ageDays) - 3) / 27));
+  const bodyRx = 21 + growth * 10;
+  const bodyRy = 22 + growth * 5;
+  const headRadius = 19 - growth * 5;
+  const wingRx = 13 + growth * 5;
+  const legWidth = 2.5 + growth;
+  const breedName = breedCode === 'ROSS_308'
+    ? 'Ross 308'
+    : breedCode === 'COBB_500' ? 'Cobb 500' : 'otra línea';
   return `
-    <svg class="${className}" style="transform:scale(${growthScale})" viewBox="0 0 96 96" role="img" aria-label="Pollito en crecimiento">
+    <svg class="${className}" style="transform:scale(${growthScale})" viewBox="0 0 96 96" role="img" aria-label="Ave ${breedName}, día ${ageDays}">
       <defs>
         <radialGradient id="${gradientId}-body" cx="35%" cy="28%" r="75%">
-          <stop offset="0" stop-color="#fff3a6"/>
-          <stop offset="0.62" stop-color="#facc15"/>
-          <stop offset="1" stop-color="#d97706"/>
+          <stop offset="0" stop-color="${palette.highlight}"/>
+          <stop offset="0.62" stop-color="${palette.body}"/>
+          <stop offset="1" stop-color="${palette.shade}"/>
         </radialGradient>
         <linearGradient id="${gradientId}-wing" x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0" stop-color="#fde68a"/>
-          <stop offset="1" stop-color="#f59e0b"/>
+          <stop offset="0" stop-color="${palette.wing}"/>
+          <stop offset="1" stop-color="${palette.wingShade}"/>
         </linearGradient>
       </defs>
-      <ellipse cx="46" cy="79" rx="29" ry="7" fill="#020617" opacity=".45"/>
-      <ellipse cx="46" cy="55" rx="29" ry="25" fill="url(#${gradientId}-body)" stroke="#fff7c2" stroke-opacity=".6" stroke-width="2"/>
-      <circle cx="62" cy="34" r="19" fill="url(#${gradientId}-body)" stroke="#fff7c2" stroke-opacity=".65" stroke-width="2"/>
-      <ellipse cx="39" cy="53" rx="15" ry="10" fill="url(#${gradientId}-wing)" stroke="#d97706" stroke-opacity=".45" stroke-width="1.5"/>
-      <circle cx="68" cy="32" r="2.8" fill="#172033"/>
-      <circle cx="68.8" cy="31.2" r=".8" fill="#fff"/>
-      <path d="m79 37 10 4-10 4z" fill="#f97316" stroke="#c2410c" stroke-width="1"/>
-      <path d="M36 77v6m18-6v6" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
-      <path d="m30 84-5 2m5-2 4 2m17-2-5 2m5-2 4 2" stroke="#ea580c" stroke-width="2" stroke-linecap="round"/>
-      <path d="M48 13c-5-8 3-10 6-5" fill="none" stroke="#facc15" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="46" cy="80" rx="${bodyRx + 1}" ry="6" fill="#020617" opacity=".42"/>
+      <ellipse cx="45" cy="57" rx="${bodyRx}" ry="${bodyRy}" fill="url(#${gradientId}-body)" stroke="${palette.highlight}" stroke-opacity=".62" stroke-width="2"/>
+      <circle cx="${61 + growth * 2}" cy="${34 + growth * 2}" r="${headRadius}" fill="url(#${gradientId}-body)" stroke="${palette.highlight}" stroke-opacity=".7" stroke-width="2"/>
+      <ellipse cx="${39 + growth * 3}" cy="55" rx="${wingRx}" ry="${9 + growth * 2}" fill="url(#${gradientId}-wing)" stroke="${palette.shade}" stroke-opacity=".48" stroke-width="1.5"/>
+      <circle cx="${66 + growth * 2}" cy="${32 + growth * 2}" r="2.7" fill="#172033"/>
+      <circle cx="${66.8 + growth * 2}" cy="${31.2 + growth * 2}" r=".8" fill="#fff"/>
+      <path d="m${77 + growth * 2} ${37 + growth * 2} 10 4-10 4z" fill="#f97316" stroke="#c2410c" stroke-width="1"/>
+      <path d="M36 78v6m18-6v6" stroke="#ea580c" stroke-width="${legWidth}" stroke-linecap="round"/>
+      <path d="m30 84-5 2m5-2 4 2m17-2-5 2m5-2 4 2" stroke="#ea580c" stroke-width="${legWidth - .5}" stroke-linecap="round"/>
+      <path d="M48 13c-5-8 3-10 6-5" fill="none" stroke="${palette.body}" stroke-width="4" stroke-linecap="round"/>
     </svg>`;
+}
+
+function renderEmptyShedIcon(className = 'flock-empty-shed') {
+  return `<svg class="${className}" viewBox="0 0 48 48" fill="none" role="img" aria-label="Galpón sin lote activo">
+    <path d="M5 21 24 7l19 14v20H5V21Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M17 41V26h14v15M11 22h26" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M24 29v5m0 4h.01" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>`;
 }
 
 function openFlockCycleForm() {
@@ -1982,6 +2029,7 @@ function openFlockCycleForm() {
   document.getElementById('flock-cycle-birds').value = '';
   document.getElementById('flock-cycle-breed').value = 'ROSS_308';
   document.getElementById('flock-cycle-sex').value = 'MIXED';
+  document.getElementById('flock-cycle-area').value = '';
   openModal('modal-new-flock-cycle');
 }
 
@@ -2000,7 +2048,10 @@ async function createFlockCycle(event) {
     name: document.getElementById('flock-cycle-name').value.trim(),
     breed_code: document.getElementById('flock-cycle-breed').value,
     sex: document.getElementById('flock-cycle-sex').value,
-    initial_birds: birds
+    initial_birds: birds,
+    area_m2: document.getElementById('flock-cycle-area').value
+      ? Number(document.getElementById('flock-cycle-area').value)
+      : null
   }).select('id').single();
   if (error) {
     showToast(`No se pudo registrar la llegada de aves: ${error.message}`, 'alert');
@@ -2016,7 +2067,7 @@ async function createFlockCycle(event) {
   showToast(`Lote "${document.getElementById('flock-cycle-name').value.trim()}" iniciado con ${birds.toLocaleString('es-CO')} aves.`);
 }
 
-async function closeCurrentFlockCycle() {
+function openFlockCycleClosureForm() {
   const shed = db.sheds.find(item => item.id === currentShedDetailId);
   const activeCycle = db.flockCycles.find(cycle =>
     cycle.shedId === currentShedDetailId && cycle.status === 'active'
@@ -2025,9 +2076,78 @@ async function closeCurrentFlockCycle() {
     showToast('No hay un lote activo que puedas cerrar en este galpón.', 'alert');
     return;
   }
-  if (!window.confirm('¿Registrar la salida y cerrar este lote? Esta acción no se puede deshacer.')) return;
+  const optionalFields = [
+    'flock-close-dispatched-birds',
+    'flock-close-average-weight',
+    'flock-close-total-weight',
+    'flock-close-sanitation-days',
+    'flock-close-lona-received',
+    'flock-close-lona-returned',
+    'flock-close-empty-lonas',
+    'flock-close-strips',
+    'flock-close-vaccine-doses',
+    'flock-close-medication-cost',
+    'flock-close-supervisor',
+    'flock-close-veterinarian',
+    'flock-close-management'
+  ];
+  optionalFields.forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('flock-close-discarded-birds').value = '0';
+  document.getElementById('flock-close-area').value = activeCycle.areaM2 || '';
+  document.getElementById('flock-close-population-note').textContent =
+    `Aves disponibles según los registros: ${Math.max(0, activeCycle.currentPopulation).toLocaleString('es-CO')}.`;
+  openModal('modal-close-flock-cycle');
+}
+
+function getOptionalNumericInput(id, integer = false) {
+  const value = document.getElementById(id).value.trim();
+  if (!value) return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0 || (integer && !Number.isInteger(number))) {
+    return null;
+  }
+  return number;
+}
+
+async function closeCurrentFlockCycle(event) {
+  event.preventDefault();
+  const form = document.getElementById('flock-cycle-close-form');
+  if (!form.reportValidity()) return;
+  const shed = db.sheds.find(item => item.id === currentShedDetailId);
+  const activeCycle = db.flockCycles.find(cycle =>
+    cycle.shedId === currentShedDetailId && cycle.status === 'active'
+  );
+  if (!shed || !activeCycle || !isFarmAdmin(currentUser, shed.farmId)) {
+    showToast('No hay un lote activo que puedas cerrar en este galpón.', 'alert');
+    return;
+  }
+  const closingData = {
+    dispatched_birds: getOptionalNumericInput('flock-close-dispatched-birds', true),
+    discarded_birds: getOptionalNumericInput('flock-close-discarded-birds', true) ?? 0,
+    average_final_weight_kg: getOptionalNumericInput('flock-close-average-weight'),
+    total_live_weight_kg: getOptionalNumericInput('flock-close-total-weight'),
+    area_m2: getOptionalNumericInput('flock-close-area'),
+    sanitation_days: getOptionalNumericInput('flock-close-sanitation-days', true),
+    lona_bags_received: getOptionalNumericInput('flock-close-lona-received', true),
+    lona_bags_returned: getOptionalNumericInput('flock-close-lona-returned', true),
+    empty_lonas_count: getOptionalNumericInput('flock-close-empty-lonas', true),
+    strips_count: getOptionalNumericInput('flock-close-strips', true),
+    vaccine_doses: getOptionalNumericInput('flock-close-vaccine-doses', true),
+    medication_cost_cop: getOptionalNumericInput('flock-close-medication-cost'),
+    supervisor_signature: document.getElementById('flock-close-supervisor').value.trim() || null,
+    veterinarian_signature: document.getElementById('flock-close-veterinarian').value.trim() || null,
+    management_signature: document.getElementById('flock-close-management').value.trim() || null
+  };
+  const remainingBirds = Math.max(0, activeCycle.currentPopulation);
+  if (closingData.discarded_birds > remainingBirds ||
+    (closingData.dispatched_birds !== null &&
+      closingData.dispatched_birds > remainingBirds - closingData.discarded_birds)) {
+    showToast('Las aves despachadas y los descartes no pueden superar las aves disponibles.', 'alert');
+    return;
+  }
   const { data, error } = await supabaseClient.rpc('close_flock_cycle', {
-    target_cycle_id: activeCycle.id
+    target_cycle_id: activeCycle.id,
+    closing_data: closingData
   });
   if (error) {
     showToast(`No se pudo cerrar el lote: ${error.message}`, 'alert');
@@ -2039,7 +2159,9 @@ async function closeCurrentFlockCycle() {
     showToast(`El lote se cerró, pero no se pudo actualizar la vista: ${loadError.message}`, 'alert');
   }
   renderShedDetail(shed);
-  showToast(`Lote cerrado. Salida registrada: ${Number(data).toLocaleString('es-CO')} aves.`);
+  closeModal('modal-close-flock-cycle');
+  const exitLabel = closingData.dispatched_birds === null ? 'Salida estimada' : 'Salida registrada';
+  showToast(`${exitLabel}: ${Number(data).toLocaleString('es-CO')} aves. Ya puedes registrar el ingreso del siguiente lote.`);
 }
 
 function renderFlockDetail(shed) {
@@ -2064,30 +2186,394 @@ function renderFlockDetail(shed) {
       .filter(cycle => cycle.shedId === shed.id && cycle.status === 'closed')
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
     summary.innerHTML = `<div class="flex items-center gap-3">
-      ${renderChickIllustration(0.62, 'flock-chick flock-chick-small', `${shed.id}-detail`)}
+      ${renderEmptyShedIcon()}
       <div>
-        <p class="text-sm font-semibold text-slate-200">Sin lote activo · 0 pollitos registrados</p>
+        <p class="text-sm font-semibold text-slate-200">Sin lote activo · 0 aves registradas</p>
         <p class="mt-1 text-xs text-slate-400">Registra la llegada de aves para llevar el conteo del ciclo.</p>
       </div>
     </div>
-      ${lastCycle ? `<p class="mt-2 text-[11px] text-slate-400">Última salida: ${lastCycle.exitedBirds.toLocaleString('es-CO')} aves · ${escapeHtml(lastCycle.name)}</p>` : ''}`;
+      ${lastCycle ? `
+        <p class="mt-2 text-[11px] text-slate-400">Última salida: ${lastCycle.exitedBirds.toLocaleString('es-CO')} aves · ${escapeHtml(lastCycle.name)}</p>
+        ${canManage ? `<div class="mt-3 flex flex-wrap gap-2">
+          <button type="button" onclick="downloadFlockExecutiveCsv('${escapeHtml(lastCycle.id)}')" class="btn-outline rounded-xl px-3 py-2 text-xs">Reporte ejecutivo Excel (CSV)</button>
+          <button type="button" onclick="downloadFlockExecutivePdf('${escapeHtml(lastCycle.id)}')" class="btn-secondary rounded-xl px-3 py-2 text-xs">Reporte ejecutivo PDF</button>
+        </div>` : ''}
+      ` : ''}`;
     return;
   }
 
   const population = Math.max(0, activeCycle.currentPopulation);
-  const growthScale = Math.min(1.45, 0.78 + activeCycle.ageDays / 70);
-  const breedName = activeCycle.breedCode === 'ROSS_308' ? 'Ross 308' : 'Otra línea';
+  const breedName = activeCycle.breedCode === 'ROSS_308'
+    ? 'Ross 308'
+    : activeCycle.breedCode === 'COBB_500' ? 'Cobb 500' : 'Otra línea';
+  if (population === 0) {
+    summary.innerHTML = `<div class="flex items-center gap-3">
+      ${renderEmptyShedIcon()}
+      <div>
+        <p class="text-sm font-semibold text-slate-200">${escapeHtml(activeCycle.name)} · 0 aves registradas</p>
+        <p class="mt-1 text-xs text-slate-400">${breedName} · Día ${activeCycle.ageDays}. Revisa el lote y registra su salida cuando corresponda.</p>
+      </div>
+    </div>`;
+    return;
+  }
+  const growthScale = Math.min(1.45, 0.52 + activeCycle.ageDays / 34);
   summary.innerHTML = `
     <div class="flex items-center gap-4">
-      ${renderChickIllustration(growthScale, 'flock-chick shrink-0', `${shed.id}-detail`)}
+      ${renderChickIllustration(growthScale, 'flock-chick shrink-0', `${shed.id}-detail`, activeCycle.breedCode, activeCycle.ageDays)}
       <div>
-        <p class="text-sm font-semibold text-white">${escapeHtml(activeCycle.name)} · ${population.toLocaleString('es-CO')} pollitos aprox.</p>
+        <p class="text-sm font-semibold text-white">${escapeHtml(activeCycle.name)} · ${population.toLocaleString('es-CO')} aves aprox.</p>
         <p class="mt-1 text-xs text-slate-400">${breedName} · Día ${activeCycle.ageDays} · Inicio ${escapeHtml(formatReportTime(activeCycle.startedAt))}</p>
       </div>
     </div>
     <p class="mt-2 text-[11px] text-slate-400">Conteo estimado con los ingresos, mortalidad y salidas registrados.</p>
   `;
   if (window.lucide) lucide.createIcons();
+}
+
+function formatExecutiveNumber(value, decimals = 2) {
+  return value === null || !Number.isFinite(Number(value))
+    ? 'No registrado'
+    : Number(value).toLocaleString('es-CO', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: decimals
+    });
+}
+
+function getExecutiveMetric(value, unit = '') {
+  if (value === null || value === undefined || value === '') return 'No registrado';
+  return `${formatExecutiveNumber(value)}${unit ? ` ${unit}` : ''}`;
+}
+
+function isMissingExecutiveValue(value) {
+  return value === null || value === undefined || value === '';
+}
+
+function getFlockWeekMortality(cycle, events) {
+  const firstWeek = events
+    .filter(event => event.type === 'MORTALITY')
+    .filter(event => getFlockCycleAgeDays(cycle.startedAt, event.occurredAt) <= 7)
+    .reduce((sum, event) => sum + event.quantity, 0);
+  const weeksTwoToSix = events
+    .filter(event => event.type === 'MORTALITY')
+    .filter(event => {
+      const age = getFlockCycleAgeDays(cycle.startedAt, event.occurredAt);
+      return age >= 8 && age <= 42;
+    })
+    .reduce((sum, event) => sum + event.quantity, 0);
+  return { firstWeek, weeksTwoToSix };
+}
+
+function distanceBetweenCoordinates(lat1, lon1, lat2, lon2) {
+  const toRadians = degrees => degrees * Math.PI / 180;
+  const deltaLatitude = toRadians(lat2 - lat1);
+  const deltaLongitude = toRadians(lon2 - lon1);
+  const haversine = Math.sin(deltaLatitude / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) *
+    Math.sin(deltaLongitude / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+async function getFlockExecutiveReport(cycleId) {
+  let cycle = db.flockCycles.find(item => item.id === cycleId);
+  if (!cycle || cycle.status !== 'closed') {
+    showToast('El reporte ejecutivo está disponible para lotes cerrados.', 'alert');
+    return null;
+  }
+  const shed = db.sheds.find(item => item.id === cycle.shedId);
+  const farm = db.farms.find(item => item.id === cycle.farmId);
+  if (!shed || !farm || !isFarmAdmin(currentUser, cycle.farmId)) {
+    showToast('No tienes permiso para descargar el reporte de este lote.', 'alert');
+    return null;
+  }
+
+  try {
+    await loadFlockData(shed.id);
+  } catch (error) {
+    showToast(`No se pudieron cargar los datos del lote: ${error.message}`, 'alert');
+    return null;
+  }
+  cycle = db.flockCycles.find(item => item.id === cycleId) || cycle;
+  const events = db.flockEvents.filter(event => event.cycleId === cycle.id);
+  const feedEvents = events.filter(event => event.type === 'FEED');
+  const itemIds = [...new Set(feedEvents
+    .map(event => event.metadata?.inventory_item_id)
+    .filter(Boolean))];
+  let itemNames = new Map();
+  if (itemIds.length) {
+    const { data: items, error } = await supabaseClient
+      .from('farm_inventory_items')
+      .select('id, name')
+      .eq('farm_id', farm.id)
+      .in('id', itemIds);
+    if (error) {
+      showToast(`No se pudieron consultar los nombres de los alimentos: ${error.message}`, 'alert');
+      return null;
+    }
+    itemNames = new Map((items || []).map(item => [item.id, item.name]));
+  }
+
+  const periodEnd = cycle.closedAt || new Date().toISOString();
+  const { data: reports, error: reportsError } = await supabaseClient
+    .from('reports')
+    .select('action_label, entry_method, gps_latitude, gps_longitude, gps_accuracy_meters, created_at')
+    .eq('farm_id', farm.id)
+    .eq('shed_id', shed.id)
+    .gte('created_at', cycle.startedAt)
+    .lte('created_at', periodEnd)
+    .order('created_at', { ascending: true })
+    .limit(5000);
+  if (reportsError) {
+    showToast(`No se pudieron consultar los reportes del lote: ${reportsError.message}`, 'alert');
+    return null;
+  }
+  const reportRows = reports || [];
+  const noveltyCount = reportRows.filter(report => /novedad|incidente|alerta/i.test(report.action_label || '')).length;
+  const missingGpsCount = reportRows.filter(report =>
+    report.gps_latitude === null || report.gps_longitude === null
+  ).length;
+  const nightReportCount = reportRows.filter(report => {
+    const hour = Number(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Bogota',
+      hour: '2-digit',
+      hourCycle: 'h23'
+    }).format(new Date(report.created_at)));
+    return hour >= 22 || hour < 6;
+  }).length;
+  const shedLocationResult = await supabaseClient
+    .from('sheds')
+    .select('latitude, longitude, radius_meters')
+    .eq('id', shed.id)
+    .eq('farm_id', farm.id)
+    .maybeSingle();
+  if (shedLocationResult.error) {
+    showToast(`No se pudo consultar la ubicación del galpón: ${shedLocationResult.error.message}`, 'alert');
+    return null;
+  }
+  const shedLocation = shedLocationResult.data;
+  const outsideGpsCount = shedLocation?.latitude === null || shedLocation?.latitude === undefined
+    ? null
+    : reportRows.filter(report => report.gps_latitude !== null &&
+      report.gps_longitude !== null &&
+      distanceBetweenCoordinates(
+        shedLocation.latitude,
+        shedLocation.longitude,
+        report.gps_latitude,
+        report.gps_longitude
+      ) > shedLocation.radius_meters
+    ).length;
+
+  const mortality = events.filter(event => event.type === 'MORTALITY')
+    .reduce((sum, event) => sum + event.quantity, 0);
+  const discarded = events.filter(event => event.type === 'DISCARD')
+    .reduce((sum, event) => sum + event.quantity, 0);
+  const dispatched = events.filter(event => event.type === 'EXIT')
+    .reduce((sum, event) => sum + event.quantity, 0);
+  const birdBalance = cycle.initialBirds - mortality - discarded - dispatched;
+  const mortalityRate = mortality / cycle.initialBirds * 100;
+  const viability = dispatched / cycle.initialBirds * 100;
+  const closure = cycle.closureData || {};
+  const avgWeight = Number(closure.average_final_weight_kg) > 0
+    ? Number(closure.average_final_weight_kg)
+    : null;
+  const totalLiveWeight = Number(closure.total_live_weight_kg) > 0
+    ? Number(closure.total_live_weight_kg)
+    : avgWeight !== null && dispatched > 0 ? avgWeight * dispatched : null;
+  const calculatedAverageWeight = avgWeight !== null
+    ? avgWeight
+    : totalLiveWeight !== null && dispatched > 0 ? totalLiveWeight / dispatched : null;
+  const feedByUnit = new Map();
+  const feedByStage = new Map();
+  feedEvents.forEach(event => {
+    const unit = String(event.unit || 'unidad').trim() || 'unidad';
+    const current = feedByUnit.get(unit) || 0;
+    feedByUnit.set(unit, current + event.quantity);
+    const itemName = itemNames.get(event.metadata?.inventory_item_id) || 'Producto sin nombre';
+    const normalizedName = itemName.toLocaleLowerCase('es-CO');
+    const stage = /pre.?iniciador/.test(normalizedName) ? 'Pre-iniciador'
+      : /iniciador/.test(normalizedName) ? 'Iniciador'
+        : /engorde|crecimiento/.test(normalizedName) ? 'Engorde'
+          : /finalizador/.test(normalizedName) ? 'Finalizador' : 'Otros productos';
+    const stageKey = `${stage}|${unit}`;
+    feedByStage.set(stageKey, (feedByStage.get(stageKey) || 0) + event.quantity);
+  });
+  const kilogramFeed = [...feedByUnit.entries()]
+    .filter(([unit]) => /^(kg|kilogramo|kilogramos)$/i.test(unit));
+  const totalFeedKg = kilogramFeed.length === 1 ? kilogramFeed[0][1] : null;
+  const feedSacks40Kg = totalFeedKg === null ? null : totalFeedKg / 40;
+  const feedUnitSummary = [...feedByUnit.entries()]
+    .map(([unit, quantity]) => `${formatExecutiveNumber(quantity)} ${unit}`)
+    .join(' · ') || null;
+  const fcr = totalFeedKg !== null && totalLiveWeight !== null && totalLiveWeight > 0
+    ? totalFeedKg / totalLiveWeight
+    : null;
+  const iep = fcr !== null && calculatedAverageWeight !== null && cycle.ageDays > 0
+    ? (viability * calculatedAverageWeight) / (cycle.ageDays * fcr) * 100
+    : null;
+  const weeklyMortality = getFlockWeekMortality(cycle, events);
+  const stageRows = [...feedByStage.entries()];
+  const zona = db.organizations.find(item => item.id === farm.organizationId)?.name || 'No registrado';
+  return {
+    cycle,
+    shed,
+    farm,
+    organizationName: zona,
+    events,
+    reportRows,
+    mortality,
+    discarded,
+    dispatched,
+    birdBalance,
+    mortalityRate,
+    viability,
+    averageWeight: calculatedAverageWeight,
+    totalLiveWeight,
+    totalFeedKg,
+    feedSacks40Kg,
+    feedUnitSummary,
+    fcr,
+    iep,
+    weeklyMortality,
+    stageRows,
+    noveltyCount,
+    missingGpsCount,
+    outsideGpsCount,
+    nightReportCount,
+    closure,
+    areaM2: Number(closure.area_m2) > 0 ? Number(closure.area_m2) : cycle.areaM2,
+    isEstimatedDispatch: closure.dispatched_birds_recorded === false
+  };
+}
+
+function getFlockExecutiveRows(report) {
+  const {
+    cycle, shed, farm, organizationName, mortality, discarded, dispatched,
+    birdBalance, mortalityRate, viability, averageWeight, totalLiveWeight,
+    feedUnitSummary, totalFeedKg, feedSacks40Kg, fcr, iep, weeklyMortality, stageRows,
+    noveltyCount, missingGpsCount, outsideGpsCount, nightReportCount, closure,
+    areaM2, isEstimatedDispatch
+  } = report;
+  const rows = [
+    ['Identificación', 'Avícola', organizationName, 'Dato de la cuenta'],
+    ['Identificación', 'Granja', farm.name, 'Dato registrado'],
+    ['Identificación', 'Galpón', shed.name, 'Dato registrado'],
+    ['Identificación', 'Área del galpón', getExecutiveMetric(areaM2, 'm²'), areaM2 ? 'Dato registrado' : 'No registrado'],
+    ['Identificación', 'Código del lote', cycle.name, 'Dato registrado'],
+    ['Identificación', 'Genética', cycle.breedCode === 'ROSS_308' ? 'Ross 308' : cycle.breedCode === 'COBB_500' ? 'Cobb 500' : 'Otra línea', 'Dato registrado'],
+    ['Identificación', 'Inicio', formatReportTime(cycle.startedAt), 'Dato registrado'],
+    ['Identificación', 'Cierre / salida', cycle.closedAt ? formatReportTime(cycle.closedAt) : 'No registrado', 'Dato registrado'],
+    ['Identificación', 'Edad al cierre', getExecutiveMetric(cycle.ageDays, 'días'), 'Calculada desde la fecha de ingreso'],
+    ['Identificación', 'Vacío sanitario', getExecutiveMetric(closure.sanitation_days, 'días'), 'Dato declarado al cerrar el lote'],
+    ['Aves', 'Aves recibidas', getExecutiveMetric(cycle.initialBirds, 'aves'), 'Dato registrado'],
+    ['Aves', 'Mortalidad acumulada', `${formatExecutiveNumber(mortality)} aves (${formatExecutiveNumber(mortalityRate)} %)`, 'Calculada con los reportes registrados'],
+    ['Aves', 'Mortalidad · semana 1', getExecutiveMetric(weeklyMortality.firstWeek, 'aves'), 'Calculada por fecha del reporte'],
+    ['Aves', 'Mortalidad · semanas 2–6', getExecutiveMetric(weeklyMortality.weeksTwoToSix, 'aves'), 'Calculada por fecha del reporte'],
+    ['Aves', 'Descartes / selección', getExecutiveMetric(discarded, 'aves'), 'Dato registrado al cerrar el lote'],
+    ['Aves', 'Aves despachadas', `${formatExecutiveNumber(dispatched)} aves${isEstimatedDispatch ? ' · estimado' : ''}`, isEstimatedDispatch ? 'Estimación del sistema' : 'Dato registrado al cerrar el lote'],
+    ['Aves', 'Viabilidad', `${formatExecutiveNumber(viability)} %`, 'Aves despachadas ÷ aves recibidas'],
+    ['Aves', 'Diferencia de inventario', getExecutiveMetric(birdBalance, 'aves'), 'Aves recibidas − mortalidad − descartes − despacho'],
+    ['Alimento', 'Consumo registrado', feedUnitSummary || 'No registrado', 'Suma de reportes de alimento; se conservan las unidades de origen'],
+    ['Alimento', 'Consumo en kg', getExecutiveMetric(totalFeedKg, 'kg'), 'Disponible solo cuando todos los consumos están en kg'],
+    ['Alimento', 'Bultos equivalentes de 40 kg', getExecutiveMetric(feedSacks40Kg, 'bultos'), 'Conversión matemática desde el consumo registrado en kg'],
+    ['Alimento', 'Peso promedio final', getExecutiveMetric(averageWeight, 'kg/ave'), 'Dato registrado o calculado con peso total y aves despachadas'],
+    ['Alimento', 'Kilos totales despachados', getExecutiveMetric(totalLiveWeight, 'kg'), 'Dato registrado o calculado con peso promedio y aves despachadas'],
+    ['Alimento', 'Conversión alimenticia (FCR)', getExecutiveMetric(fcr), 'Consumo en kg ÷ peso vivo despachado; referencia indicada: ≤ 1,65'],
+    ['Alimento', 'Índice de eficiencia productiva (IEP)', getExecutiveMetric(iep), 'Fórmula: (viabilidad % × peso kg) ÷ (edad × FCR) × 100; referencia indicada: > 350'],
+    ['Auditoría', 'Reportes de novedad / incidente', getExecutiveMetric(noveltyCount), 'Conteo por la acción registrada en bitácora'],
+    ['Auditoría', 'Reportes sin ubicación GPS', getExecutiveMetric(missingGpsCount), 'Conteo de registros sin coordenadas'],
+    ['Auditoría', 'Reportes fuera del radio del galpón', getExecutiveMetric(outsideGpsCount), outsideGpsCount === null ? 'No se pudo validar: galpón sin GPS calibrado' : 'Comparación con el radio GPS configurado'],
+    ['Auditoría', 'Reportes entre 22:00 y 05:59', getExecutiveMetric(nightReportCount), 'Hora de Colombia (UTC−5)'],
+    ['Auditoría', 'Bultos/lonas recibidos', getExecutiveMetric(closure.lona_bags_received), 'Dato declarado al cerrar el lote'],
+    ['Auditoría', 'Bultos/lonas devueltos', getExecutiveMetric(closure.lona_bags_returned), 'Dato declarado al cerrar el lote'],
+    ['Auditoría', 'Consumo neto de bultos/lonas', isMissingExecutiveValue(closure.lona_bags_received) || isMissingExecutiveValue(closure.lona_bags_returned)
+      ? 'No registrado'
+      : getExecutiveMetric(Number(closure.lona_bags_received) - Number(closure.lona_bags_returned), 'bultos'),
+    'Recibidos − devueltos'],
+    ['Auditoría', 'Lonas vacías entregadas', getExecutiveMetric(closure.empty_lonas_count, 'unidades'), 'Dato declarado al cerrar el lote'],
+    ['Auditoría', 'Diferencia de lonas', isMissingExecutiveValue(closure.lona_bags_received) ||
+      isMissingExecutiveValue(closure.lona_bags_returned) || isMissingExecutiveValue(closure.empty_lonas_count)
+      ? 'No registrado'
+      : getExecutiveMetric(Number(closure.lona_bags_received) - Number(closure.lona_bags_returned) - Number(closure.empty_lonas_count), 'unidades'),
+    'Consumo neto − lonas vacías entregadas'],
+    ['Auditoría', 'Tirillas entregadas', getExecutiveMetric(closure.strips_count, 'unidades'), 'Dato declarado al cerrar el lote'],
+    ['Auditoría', 'Dosis de vacunas', getExecutiveMetric(closure.vaccine_doses, 'dosis'), 'Dato declarado al cerrar el lote'],
+    ['Auditoría', 'Costo de medicamentos', getExecutiveMetric(closure.medication_cost_cop, 'COP'), 'Dato declarado al cerrar el lote'],
+    ['Firmas', 'Supervisor de granja', closure.supervisor_signature || 'No registrado', 'Nombre escrito al cerrar el lote'],
+    ['Firmas', 'Médico veterinario', closure.veterinarian_signature || 'No registrado', 'Nombre escrito al cerrar el lote'],
+    ['Firmas', 'Auditoría / gerencia', closure.management_signature || 'No registrado', 'Nombre escrito al cerrar el lote']
+  ];
+  stageRows.forEach(([stageKey, quantity]) => {
+    const [stage, unit] = stageKey.split('|');
+    rows.push(['Alimento por etapa', stage, `${formatExecutiveNumber(quantity)} ${unit}`, 'Suma de los consumos asociados a productos con ese nombre']);
+  });
+  return rows;
+}
+
+async function downloadFlockExecutiveCsv(cycleId) {
+  const report = await getFlockExecutiveReport(cycleId);
+  if (!report) return;
+  const csvRows = [
+    ['Bloque', 'Indicador', 'Resultado', 'Fuente / nota'],
+    ...getFlockExecutiveRows(report)
+  ];
+  const csv = `\uFEFF${csvRows.map(row => row.map(csvCell).join(';')).join('\r\n')}`;
+  const filename = `cierre-lote-${report.cycle.name.replace(/[^a-z0-9-]/gi, '-')}.csv`;
+  downloadBlob(csv, filename, 'text/csv;charset=utf-8');
+  showToast('Reporte ejecutivo descargado en CSV compatible con Excel.');
+}
+
+async function downloadFlockExecutivePdf(cycleId) {
+  const report = await getFlockExecutiveReport(cycleId);
+  if (!report) return;
+  if (!window.jspdf?.jsPDF) {
+    showToast('No se pudo cargar el generador de PDF.', 'alert');
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const rows = getFlockExecutiveRows(report);
+  pdf.setFillColor(11, 14, 20);
+  pdf.rect(0, 0, 210, 297, 'F');
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(15);
+  pdf.text('REPORTE EJECUTIVO · CIERRE DE LOTE', 14, 18);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(9);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text(`${report.organizationName} · ${report.farm.name} · ${report.shed.name}`, 14, 25);
+  pdf.text(`Lote ${report.cycle.name} · generado ${new Date().toLocaleDateString('es-CO')}`, 14, 31);
+  let y = 41;
+  let lastSection = '';
+  rows.forEach(([section, label, value, note]) => {
+    if (section !== lastSection) {
+      if (y > 270) {
+        pdf.addPage();
+        pdf.setFillColor(11, 14, 20);
+        pdf.rect(0, 0, 210, 297, 'F');
+        y = 18;
+      }
+      pdf.setTextColor(250, 204, 21);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(10);
+      pdf.text(section.toUpperCase(), 14, y);
+      y += 6;
+      lastSection = section;
+    }
+    pdf.setTextColor(255, 255, 255);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    const content = pdf.splitTextToSize(`${label}: ${value} · ${note}`, 180);
+    if (y + content.length * 4 > 283) {
+      pdf.addPage();
+      pdf.setFillColor(11, 14, 20);
+      pdf.rect(0, 0, 210, 297, 'F');
+      y = 18;
+    }
+    pdf.text(content, 14, y);
+    y += content.length * 4 + 2;
+  });
+  pdf.save(`cierre-lote-${report.cycle.name.replace(/[^a-z0-9-]/gi, '-')}.pdf`);
+  showToast('Reporte ejecutivo descargado en PDF.');
 }
 
 async function triggerScanAction(idx) {
@@ -2524,12 +3010,20 @@ function renderSheds() {
   if (!grid) return;
   grid.innerHTML = sheds.map(s => {
     const activeCycle = db.flockCycles.find(cycle => cycle.shedId === s.id && cycle.status === 'active');
+    const population = Math.max(0, activeCycle?.currentPopulation || 0);
+    const hasBirds = Boolean(activeCycle && population > 0);
+    const ageDays = activeCycle?.ageDays || 1;
+    const growthScale = Math.min(1.45, 0.52 + ageDays / 34);
     const flockSummary = db.featureMigrationStatus.flock
       ? `<div class="flex items-center gap-2 rounded-xl border border-amber-300/15 bg-amber-300/5 px-3 py-2">
-          ${renderChickIllustration(activeCycle ? Math.min(1.45, 0.78 + activeCycle.ageDays / 70) : 0.62, 'flock-chick flock-chick-small', `${s.id}-card`)}
+          ${hasBirds
+            ? renderChickIllustration(growthScale, 'flock-chick flock-chick-small', `${s.id}-card`, activeCycle.breedCode, ageDays)
+            : renderEmptyShedIcon('flock-empty-shed flock-empty-shed-small')}
           <div>
-            <p class="text-xs font-semibold text-amber-100">${activeCycle ? `${Math.max(0, activeCycle.currentPopulation).toLocaleString('es-CO')} pollitos aprox.` : '0 pollitos · Sin lote activo'}</p>
-            <p class="text-[10px] text-slate-400">${activeCycle ? `Lote ${escapeHtml(activeCycle.name)} · Día ${activeCycle.ageDays}` : 'Registra la llegada para iniciar el conteo'}</p>
+            <p class="text-xs font-semibold text-amber-100">${hasBirds ? `${population.toLocaleString('es-CO')} aves aprox.` : activeCycle ? '0 aves registradas' : 'Sin lote activo'}</p>
+            <p class="text-[10px] text-slate-400">${activeCycle
+              ? `Lote ${escapeHtml(activeCycle.name)} · Día ${ageDays}${hasBirds ? ` · ${activeCycle.breedCode === 'COBB_500' ? 'Cobb 500' : 'Ross 308'}` : ' · revisa el lote'}`
+              : 'Registra la llegada para iniciar el conteo'}</p>
           </div>
         </div>`
       : '<p class="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[10px] text-slate-400">Conteo de pollitos disponible al activar los lotes.</p>';

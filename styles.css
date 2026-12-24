@@ -889,6 +889,18 @@
   height: 2.8rem;
 }
 
+.flock-empty-shed {
+  width: 3.5rem;
+  height: 3.5rem;
+  color: #94a3b8;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.25));
+}
+.flock-empty-shed-small {
+  width: 2.8rem;
+  height: 2.8rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #landing-view [data-reveal],
   #landing-view section[data-reveal] .grid > * {

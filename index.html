@@ -461,7 +461,8 @@
     <header class="sticky top-0 z-40 glass-nav border-b border-white/10">
       <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <img src="img/Logotipo_con_Slogan_sin_fondo.png" alt="Mackserviseg SAS" class="app-brand-logo h-9 w-32 sm:w-40 object-contain shrink-0" />
+          <img src="img/Favicon.png" alt="MACK CONTROL AGRO" class="block h-9 w-9 shrink-0 sm:hidden" />
+          <img src="img/Logotipo_con_Slogan_sin_fondo.png" alt="Mackserviseg SAS" class="app-brand-logo hidden h-9 w-32 shrink-0 object-contain sm:block sm:w-40" />
           <div class="min-w-0 text-left truncate">
             <p id="app-user-name" class="text-sm font-bold text-white truncate">Usuario</p>
             <p id="app-user-role" class="text-[11px] text-blue-400 font-medium truncate"></p>
@@ -732,8 +733,8 @@
                   <p class="mt-1 text-[11px] text-slate-400">Lleva el conteo de ingresos, mortalidad y salida.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button id="shed-cycle-start" type="button" onclick="openFlockCycleForm()" class="hidden btn-outline rounded-xl px-3 py-2 text-xs">Registrar llegada</button>
-                  <button id="shed-cycle-close" type="button" onclick="closeCurrentFlockCycle()" class="hidden btn-secondary rounded-xl px-3 py-2 text-xs">Registrar salida del lote</button>
+                  <button id="shed-cycle-start" type="button" onclick="openFlockCycleForm()" class="hidden btn-outline rounded-xl px-3 py-2 text-xs">Registrar ingreso de pollitos</button>
+                  <button id="shed-cycle-close" type="button" onclick="openFlockCycleClosureForm()" class="hidden btn-secondary rounded-xl px-3 py-2 text-xs">Registrar salida del lote</button>
                 </div>
               </div>
               <div id="shed-flock-summary" aria-live="polite"></div>
@@ -875,6 +876,7 @@
         </div>
         <p id="metrics-status" class="text-xs text-slate-400" role="status" aria-live="polite"></p>
         <div id="metrics-overall-status" class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200"></div>
+        <p id="metrics-status-explanation" class="text-[11px] text-slate-400">Las novedades son reportes cuya acción indica una novedad o incidente. Un insumo cuenta como mínimo cuando sus existencias son iguales o menores al nivel de alerta registrado.</p>
         <p id="metrics-feed-guidance" class="text-xs text-slate-400">El consumo se muestra según lo registrado. La comparación con una tabla de crianza debe tomarse como orientación, no como diagnóstico.</p>
         <div id="metrics-summary" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
         <div class="grid lg:grid-cols-2 gap-4">
@@ -1082,6 +1084,76 @@
     </form>
   </div>
 
+  <div id="modal-close-flock-cycle" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <form id="flock-cycle-close-form" onsubmit="closeCurrentFlockCycle(event)" class="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl glass-panel border border-white/15 p-5 sm:p-6">
+      <div>
+        <h3 class="font-display text-xl font-bold text-white">Cerrar lote y preparar reporte ejecutivo</h3>
+        <p id="flock-close-population-note" class="mt-1 text-xs text-slate-400"></p>
+        <p class="mt-1 text-[11px] text-slate-400">Completa lo que tengas confirmado. Si dejas aves despachadas vacías, el reporte las marcará como estimadas; los datos vacíos aparecerán como “No registrado”.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="text-xs text-slate-300">Aves despachadas a planta
+          <input id="flock-close-dispatched-birds" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Descartes / selección
+          <input id="flock-close-discarded-birds" type="number" min="0" step="1" value="0" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Peso promedio final por ave (kg)
+          <input id="flock-close-average-weight" type="number" min="0.001" step="0.001" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Kilos totales despachados (opcional)
+          <input id="flock-close-total-weight" type="number" min="0.001" step="0.001" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Área del galpón (m²)
+          <input id="flock-close-area" type="number" min="0.01" step="0.01" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Días de vacío sanitario
+          <input id="flock-close-sanitation-days" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+      </div>
+      <div class="rounded-xl border border-white/10 p-3">
+        <h4 class="mb-2 text-xs font-semibold text-white">Conciliación de lonas y tirillas</h4>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="text-xs text-slate-300">Bultos/lonas recibidos
+            <input id="flock-close-lona-received" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2 text-sm text-white" />
+          </label>
+          <label class="text-xs text-slate-300">Bultos/lonas devueltos
+            <input id="flock-close-lona-returned" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2 text-sm text-white" />
+          </label>
+          <label class="text-xs text-slate-300">Lonas vacías entregadas
+            <input id="flock-close-empty-lonas" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2 text-sm text-white" />
+          </label>
+          <label class="text-xs text-slate-300">Tirillas entregadas
+            <input id="flock-close-strips" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2 text-sm text-white" />
+          </label>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="text-xs text-slate-300">Dosis de vacunas
+          <input id="flock-close-vaccine-doses" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Costo de medicamentos (COP)
+          <input id="flock-close-medication-cost" type="number" min="0" step="1" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label class="text-xs text-slate-300">Supervisor de granja
+          <input id="flock-close-supervisor" maxlength="120" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Médico veterinario
+          <input id="flock-close-veterinarian" maxlength="120" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+        <label class="text-xs text-slate-300">Auditoría / gerencia
+          <input id="flock-close-management" maxlength="120" class="mt-1 w-full rounded-xl border border-white/15 bg-obsidian px-3 py-2.5 text-sm text-white" />
+        </label>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-close-flock-cycle')" class="btn-outline rounded-xl px-4 py-2 text-xs">Cancelar</button>
+        <button type="submit" class="btn-primary rounded-xl px-4 py-2 text-xs font-semibold">Cerrar lote y guardar</button>
+      </div>
+    </form>
+  </div>
+
   <div id="modal-password-update" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <form onsubmit="changePassword(event)" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-4">
       <h3 class="font-display text-xl font-bold text-white">Crear una contraseña nueva</h3>
@@ -1134,6 +1206,7 @@
         <label class="block text-xs text-slate-300">Línea
           <select id="flock-cycle-breed" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white">
             <option value="ROSS_308">Ross 308</option>
+            <option value="COBB_500">Cobb 500</option>
             <option value="OTHER">Otra</option>
           </select>
         </label>
@@ -1147,6 +1220,9 @@
       </div>
       <label class="block text-xs text-slate-300">Aves recibidas
         <input id="flock-cycle-birds" type="number" min="1" step="1" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+      </label>
+      <label class="block text-xs text-slate-300">Área del galpón en m² (opcional)
+      <input id="flock-cycle-area" type="number" min="0.01" step="0.01" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
       </label>
       <p class="text-[11px] text-slate-400">La comparación de consumo es orientativa y no reemplaza el criterio del veterinario.</p>
       <div class="flex justify-end gap-2">

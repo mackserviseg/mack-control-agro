@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mack-control-agro-shell-v21';
+const CACHE_NAME = 'mack-control-agro-shell-v22';
 const APP_SHELL = [
   './',
   './index.html',

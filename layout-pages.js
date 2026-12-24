@@ -32,7 +32,8 @@ window.MACK_SITE = {
       <header class="p-header">
         <div class="container p-nav-inner">
           <a class="p-brand" href="index.html" aria-label="${S.brand} — Inicio">
-            <img src="img/Logotipo_con_Slogan_sin_fondo.png" alt="${S.brand}" />
+            <img class="p-brand-icon" src="img/Favicon.png" alt="" />
+            <img class="p-brand-wordmark" src="img/Logotipo_con_Slogan_sin_fondo.png" alt="${S.company}, una solución integral" />
           </a>
           <nav aria-label="Navegación principal">
             <ul class="p-links">
@@ -60,42 +61,9 @@ window.MACK_SITE = {
             <a class="btn btn-outline btn-sm" href="index.html?login=1">Acceso Clientes</a>
             <a class="btn btn-primary btn-sm" href="activar.html">Solicitar Activación</a>
           </div>
-          <button class="p-menu-btn" id="p-menu-btn" type="button" aria-expanded="false" aria-controls="p-mobile-menu" aria-label="Abrir menú">&#9776;</button>
-        </div>
-        <div class="p-mobile-menu" id="p-mobile-menu">
-          <div class="container">
-            <ul>
-              <li><a href="index.html">Inicio</a></li>
-              <li><a href="index.html#como-funciona">Cómo Funciona</a></li>
-              <li><a href="index.html#beneficios">Seguridad y cuidado</a></li>
-              <li><a href="index.html#planes">Planes</a></li>
-              <li><a href="index.html#faq">Preguntas</a></li>
-              <li><a href="acerca.html">Acerca de</a></li>
-              <li><a href="contacto.html">Contacto</a></li>
-              <li><a href="terminos.html">Términos y condiciones</a></li>
-              <li><a href="privacidad.html">Privacidad</a></li>
-              <li><a href="seguridad.html">Seguridad de cuenta</a></li>
-              <li><a href="accesibilidad.html">Accesibilidad</a></li>
-              <li><a href="inversionistas.html">Inversionistas y aliados</a></li>
-            </ul>
-            <div style="display:grid;gap:8px;">
-              <a class="btn btn-outline btn-block" href="index.html?login=1">Acceso Clientes</a>
-              <a class="btn btn-primary btn-block" href="activar.html">Solicitar Activación</a>
-            </div>
-          </div>
         </div>
       </header>
     `;
-
-    const btn = document.getElementById("p-menu-btn");
-    const menu = document.getElementById("p-mobile-menu");
-    if (btn && menu) {
-      btn.addEventListener("click", () => {
-        const open = menu.classList.toggle("open");
-        btn.setAttribute("aria-expanded", String(open));
-        btn.innerHTML = open ? "&#10005;" : "&#9776;";
-      });
-    }
   }
 
   const f = document.getElementById("page-footer");
