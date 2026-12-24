@@ -2398,7 +2398,9 @@ async function getFlockExecutiveReport(cycleId) {
   });
   const kilogramFeed = [...feedByUnit.entries()]
     .filter(([unit]) => /^(kg|kilogramo|kilogramos)$/i.test(unit));
-  const totalFeedKg = kilogramFeed.length === 1 ? kilogramFeed[0][1] : null;
+  const totalFeedKg = feedByUnit.size === 1 && kilogramFeed.length === 1
+    ? kilogramFeed[0][1]
+    : null;
   const feedSacks40Kg = totalFeedKg === null ? null : totalFeedKg / 40;
   const feedUnitSummary = [...feedByUnit.entries()]
     .map(([unit, quantity]) => `${formatExecutiveNumber(quantity)} ${unit}`)
