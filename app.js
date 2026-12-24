@@ -1976,17 +1976,35 @@ function renderChickIllustration(
     OTHER: { highlight: '#f4edce', body: '#d9c98b', shade: '#9a7747', wing: '#e9d9a6', wingShade: '#b59456' }
   };
   const palette = palettes[breedCode] || palettes.OTHER;
-  const growth = Math.max(0, Math.min(1, (Number(ageDays) - 3) / 27));
-  const bodyRx = 21 + growth * 10;
-  const bodyRy = 22 + growth * 5;
-  const headRadius = 19 - growth * 5;
-  const wingRx = 13 + growth * 5;
+  const growth = Math.max(0, Math.min(1, (Number(ageDays) - 3) / 37));
+  const bodyRx = 20 + growth * 13;
+  const bodyRy = 18 + growth * 8;
+  const bodyY = 57;
+  const headX = 62 + growth;
+  const headY = 33;
+  const headRadius = 18 - growth * 7;
+  const wingRx = 11 + growth * 8;
   const legWidth = 2.5 + growth;
+  const grownBird = growth >= 0.55;
+  const tail = grownBird
+    ? `<path d="M29 52c-9-5-14-12-13-21 8 5 15 11 21 18z" fill="url(#${gradientId}-body)" stroke="${palette.shade}" stroke-opacity=".55" stroke-width="1.5"/>`
+    : '';
+  const crest = grownBird
+    ? `<path d="M55 22c-4-7 1-10 5-6 2-7 8-7 8-1 5-2 8 3 4 7" fill="#dc2626" stroke="#991b1b" stroke-width="1"/>`
+    : `<path d="M55 17c-4-7 2-9 5-4 3-6 8-3 6 2" fill="none" stroke="${palette.body}" stroke-width="4" stroke-linecap="round"/>`;
+  const lowerNeck = grownBird
+    ? `<path d="M70 39c5 4 3 8-1 8" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>`
+    : '';
+  const legStartY = bodyY + bodyRy - 2;
+  const legEndY = Math.min(89, legStartY + 9);
+  const eyeX = headX + 5;
+  const beakX = headX + headRadius - 2;
+  const beakY = headY + 4;
   const breedName = breedCode === 'ROSS_308'
     ? 'Ross 308'
     : breedCode === 'COBB_500' ? 'Cobb 500' : 'otra línea';
   return `
-    <svg class="${className}" style="transform:scale(${growthScale})" viewBox="0 0 96 96" role="img" aria-label="Ave ${breedName}, día ${ageDays}">
+    <svg class="${className}" style="transform:scale(${growthScale})" viewBox="0 0 96 96" role="img" aria-label="${grownBird ? 'Pollo' : 'Pollito'} ${breedName}, día ${ageDays}">
       <defs>
         <radialGradient id="${gradientId}-body" cx="35%" cy="28%" r="75%">
           <stop offset="0" stop-color="${palette.highlight}"/>
@@ -1998,16 +2016,19 @@ function renderChickIllustration(
           <stop offset="1" stop-color="${palette.wingShade}"/>
         </linearGradient>
       </defs>
-      <ellipse cx="46" cy="80" rx="${bodyRx + 1}" ry="6" fill="#020617" opacity=".42"/>
-      <ellipse cx="45" cy="57" rx="${bodyRx}" ry="${bodyRy}" fill="url(#${gradientId}-body)" stroke="${palette.highlight}" stroke-opacity=".62" stroke-width="2"/>
-      <circle cx="${61 + growth * 2}" cy="${34 + growth * 2}" r="${headRadius}" fill="url(#${gradientId}-body)" stroke="${palette.highlight}" stroke-opacity=".7" stroke-width="2"/>
-      <ellipse cx="${39 + growth * 3}" cy="55" rx="${wingRx}" ry="${9 + growth * 2}" fill="url(#${gradientId}-wing)" stroke="${palette.shade}" stroke-opacity=".48" stroke-width="1.5"/>
-      <circle cx="${66 + growth * 2}" cy="${32 + growth * 2}" r="2.7" fill="#172033"/>
-      <circle cx="${66.8 + growth * 2}" cy="${31.2 + growth * 2}" r=".8" fill="#fff"/>
-      <path d="m${77 + growth * 2} ${37 + growth * 2} 10 4-10 4z" fill="#f97316" stroke="#c2410c" stroke-width="1"/>
-      <path d="M36 78v6m18-6v6" stroke="#ea580c" stroke-width="${legWidth}" stroke-linecap="round"/>
-      <path d="m30 84-5 2m5-2 4 2m17-2-5 2m5-2 4 2" stroke="#ea580c" stroke-width="${legWidth - .5}" stroke-linecap="round"/>
-      <path d="M48 13c-5-8 3-10 6-5" fill="none" stroke="${palette.body}" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="46" cy="81" rx="${bodyRx + 3}" ry="5" fill="#020617" opacity=".42"/>
+      ${tail}
+      <ellipse cx="46" cy="${bodyY}" rx="${bodyRx}" ry="${bodyRy}" fill="url(#${gradientId}-body)" stroke="${palette.highlight}" stroke-opacity=".65" stroke-width="2"/>
+      <circle cx="${headX}" cy="${headY}" r="${headRadius}" fill="url(#${gradientId}-body)" stroke="${palette.highlight}" stroke-opacity=".72" stroke-width="2"/>
+      ${crest}
+      <ellipse cx="${39 + growth * 4}" cy="56" rx="${wingRx}" ry="${8 + growth * 4}" fill="url(#${gradientId}-wing)" stroke="${palette.shade}" stroke-opacity=".5" stroke-width="1.5"/>
+      <path d="M32 55c4-3 8-3 12-1m-9 5c4-2 7-2 10 0" fill="none" stroke="${palette.shade}" stroke-opacity=".5" stroke-width="1.2" stroke-linecap="round"/>
+      <circle cx="${eyeX}" cy="${headY - 1}" r="2.7" fill="#172033"/>
+      <circle cx="${eyeX + .8}" cy="${headY - 1.8}" r=".8" fill="#fff"/>
+      <path d="m${beakX} ${beakY} 10 3-10 4z" fill="#f97316" stroke="#c2410c" stroke-width="1"/>
+      ${lowerNeck}
+      <path d="M36 ${legStartY}v${legEndY - legStartY}m18-${legEndY - legStartY}v${legEndY - legStartY}" stroke="#ea580c" stroke-width="${legWidth}" stroke-linecap="round"/>
+      <path d="m36 ${legEndY}-5 2m5-2 4 2m14-2-5 2m5-2 4 2" stroke="#ea580c" stroke-width="${legWidth - .5}" stroke-linecap="round"/>
     </svg>`;
 }
 
@@ -4232,7 +4253,53 @@ async function loadMetrics() {
   status.textContent = `${metricsRows.length} reportes · ${metricsInventoryRows.length} movimientos de insumos · ${metricsFlockRows.length} eventos de lote${metricsRows.length === 5000 ? ' · límite de 5.000 registros' : ''}${inventoryNotice ? ` · ${inventoryNotice}` : ''}${flockNotice ? ` · ${flockNotice}` : ''}`;
 }
 
+function renderMetricsGrowthDemo() {
+  const preview = document.getElementById('metrics-growth-demo');
+  const farmSelect = document.getElementById('metrics-farm');
+  if (!preview || !farmSelect) return;
+  const selectedFarm = db.farms.find(farm => farm.id === farmSelect.value);
+  const isMetricsSouthDemo = selectedFarm?.name === 'DEMO - Metricas Sur';
+  preview.classList.toggle('hidden', !isMetricsSouthDemo);
+  if (!isMetricsSouthDemo) {
+    preview.replaceChildren();
+    return;
+  }
+  preview.innerHTML = `
+    <section class="rounded-2xl glass-panel border border-blue-400/20 p-4 sm:p-5" aria-labelledby="metrics-growth-demo-title">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 id="metrics-growth-demo-title" class="font-display text-lg font-bold text-white">Crecimiento del ave · vista de demostración</h3>
+          <p class="mt-1 text-xs text-slate-400">Ejemplos visuales para comparar la edad; no cambian los registros de los galpones.</p>
+        </div>
+        <span class="rounded-full border border-blue-300/20 bg-blue-300/10 px-2.5 py-1 text-[10px] font-semibold text-blue-200">DEMO · Metricas Sur</span>
+      </div>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+        <article class="flex min-h-40 items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+          <div class="flex h-32 w-28 shrink-0 items-end justify-center">
+            ${renderChickIllustration(0.72, 'flock-chick flock-chick-demo', 'metrics-sur-day-3', 'ROSS_308', 3)}
+          </div>
+          <div>
+            <p class="text-sm font-bold text-white">Día 3 · Ross 308</p>
+            <p class="mt-1 text-xs text-slate-400">Pollito pequeño, con cabeza grande y plumón amarillo.</p>
+          </div>
+        </article>
+        <article class="flex min-h-40 items-center gap-3 rounded-xl border border-amber-300/15 bg-amber-300/[0.04] p-3">
+          <div class="flex h-32 w-28 shrink-0 items-end justify-center">
+            ${renderChickIllustration(1.12, 'flock-chick flock-chick-demo', 'metrics-sur-day-40', 'COBB_500', 40)}
+          </div>
+          <div>
+            <p class="text-sm font-bold text-white">Día 40 · Cobb 500</p>
+            <p class="mt-1 text-xs text-slate-400">Ave de mayor tamaño, en etapa cercana a la salida del lote.</p>
+          </div>
+        </article>
+      </div>
+      <p class="mt-3 text-[11px] text-slate-500">Ilustración esquemática: el aspecto real cambia según genética, sexo, manejo y condiciones del lote.</p>
+    </section>
+  `;
+}
+
 function renderMetrics() {
+  renderMetricsGrowthDemo();
   const count = metricsRows.length;
   const hasData = count + metricsInventoryRows.length + metricsFlockRows.length > 0 ||
     (metricsLowStockCount !== null && metricsLowStockCount > 0);

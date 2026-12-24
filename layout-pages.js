@@ -38,32 +38,70 @@ window.MACK_SITE = {
           <nav aria-label="Navegación principal">
             <ul class="p-links">
               <li><a href="index.html#como-funciona">Cómo Funciona</a></li>
-              <li><a href="index.html#beneficios">Seguridad y cuidado</a></li>
+              <li><a href="index.html#beneficios">Seguridad y Bioseguridad</a></li>
               <li><a href="index.html#planes">Planes</a></li>
               <li><a href="index.html#faq">Preguntas</a></li>
-              <li><a href="acerca.html"${isCurrent("acerca.html")}>Acerca de</a></li>
-              <li><a href="contacto.html"${isCurrent("contacto.html")}>Contacto</a></li>
-              <li class="p-more">
-                <details>
-                  <summary>Más</summary>
-                  <div class="p-dropdown">
-                    <a href="terminos.html"${isCurrent("terminos.html")}>Términos y condiciones</a>
-                    <a href="privacidad.html"${isCurrent("privacidad.html")}>Privacidad</a>
-                    <a href="seguridad.html"${isCurrent("seguridad.html")}>Seguridad de cuenta</a>
-                    <a href="accesibilidad.html"${isCurrent("accesibilidad.html")}>Accesibilidad</a>
-                    <a href="inversionistas.html"${isCurrent("inversionistas.html")}>Inversionistas y aliados</a>
-                  </div>
-                </details>
-              </li>
             </ul>
           </nav>
           <div class="p-actions">
             <a class="btn btn-outline btn-sm" href="index.html?login=1">Acceso Clientes</a>
             <a class="btn btn-primary btn-sm" href="activar.html">Solicitar Activación</a>
           </div>
+          <button class="p-menu-btn" id="p-menu-btn" type="button" aria-expanded="false" aria-controls="p-mobile-menu" aria-label="Abrir menú">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16" /></svg>
+          </button>
         </div>
+        <nav class="p-mobile-menu" id="p-mobile-menu" aria-label="Navegación móvil">
+          <div class="container">
+            <ul>
+              <li><a href="index.html#como-funciona">Cómo Funciona</a></li>
+              <li><a href="index.html#beneficios">Seguridad y Bioseguridad</a></li>
+              <li><a href="index.html#planes">Planes</a></li>
+              <li><a href="index.html#faq">Preguntas</a></li>
+              <li><a href="acerca.html"${isCurrent("acerca.html")}>Acerca de</a></li>
+              <li><a href="contacto.html"${isCurrent("contacto.html")}>Contacto</a></li>
+              <li><a href="terminos.html"${isCurrent("terminos.html")}>Términos y condiciones</a></li>
+              <li><a href="privacidad.html"${isCurrent("privacidad.html")}>Privacidad</a></li>
+              <li><a href="seguridad.html"${isCurrent("seguridad.html")}>Seguridad de cuenta</a></li>
+              <li><a href="accesibilidad.html"${isCurrent("accesibilidad.html")}>Accesibilidad</a></li>
+              <li><a href="inversionistas.html"${isCurrent("inversionistas.html")}>Inversionistas y aliados</a></li>
+            </ul>
+            <div class="p-mobile-actions">
+              <a class="btn btn-outline btn-block" href="index.html?login=1">Acceso Clientes</a>
+              <a class="btn btn-primary btn-block" href="activar.html">Solicitar Activación</a>
+            </div>
+          </div>
+        </nav>
       </header>
     `;
+    const menuButton = h.querySelector("#p-menu-btn");
+    const mobileMenu = h.querySelector("#p-mobile-menu");
+    if (menuButton && mobileMenu) {
+      menuButton.addEventListener("click", () => {
+        const open = mobileMenu.classList.toggle("open");
+        menuButton.setAttribute("aria-expanded", String(open));
+        menuButton.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
+        menuButton.innerHTML = open
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>'
+          : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16" /></svg>';
+      });
+      mobileMenu.querySelectorAll("a").forEach(link => {
+        link.addEventListener("click", () => {
+          mobileMenu.classList.remove("open");
+          menuButton.setAttribute("aria-expanded", "false");
+          menuButton.setAttribute("aria-label", "Abrir menú");
+          menuButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16" /></svg>';
+        });
+      });
+      h.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          mobileMenu.classList.remove("open");
+          menuButton.setAttribute("aria-expanded", "false");
+          menuButton.setAttribute("aria-label", "Abrir menú");
+          menuButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16" /></svg>';
+        }
+      });
+    }
   }
 
   const f = document.getElementById("page-footer");
