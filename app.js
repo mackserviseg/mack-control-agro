@@ -843,6 +843,7 @@ async function logout() {
 
 async function changePassword(e) {
   e.preventDefault();
+  const form = e.currentTarget;
   const password = document.getElementById('new-password').value;
   const confirmation = document.getElementById('confirm-password').value;
   if (password.length < 12) {
@@ -865,7 +866,7 @@ async function changePassword(e) {
     }
     passwordSetupPending = false;
     history.replaceState(null, document.title, window.location.pathname);
-    e.currentTarget.reset();
+    form.reset();
     closeModal('modal-password-update');
     if (data.user) {
       try {
@@ -878,7 +879,7 @@ async function changePassword(e) {
         return;
       }
     }
-    e.currentTarget.reset();
+    form.reset();
     showToast('Contraseña guardada y cuenta lista.');
   } catch (error) {
     showToast(`No se pudo guardar la contraseña: ${error instanceof Error ? error.message : 'Error de conexión.'}`, 'alert');
@@ -4952,6 +4953,9 @@ async function createCustomRole(event) {
 
 async function createUser(e) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const submit = document.getElementById('new-user-submit');
+  const defaultLabel = submit.textContent;
   const organizationId = document.getElementById('new-user-organization-id').value;
   const mode = document.getElementById('new-user-mode').value;
   const fullName = `${document.getElementById('new-user-name').value.trim()} ${document.getElementById('new-user-last').value.trim()}`.trim();
@@ -4984,67 +4988,80 @@ async function createUser(e) {
     showToast('Actualiza las asignaciones: solo puedes invitar usuarios a granjas y galpones activos.', 'alert');
     return;
   }
-  const { data, error } = await supabaseClient.functions.invoke('invite-farm-member', {
-    body: {
-      organizationId,
-      fullName,
-      email: document.getElementById('new-user-email').value.trim(),
-      role,
-      customRoleId: role === 'personalizado'
-        ? document.getElementById('new-user-custom-role').value
-        : null,
-      canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
-      assignments: assignments.map(assignment => ({
-        ...assignment,
+  submit.disabled = true;
+  submit.textContent = mode === 'organization-admin' ? 'Enviando invitación…' : 'Creando usuario…';
+  showAppLoading('Enviando invitación de forma segura…');
+  try {
+    const { data, error } = await supabaseClient.functions.invoke('invite-farm-member', {
+      body: {
+        organizationId,
+        fullName,
+        email: document.getElementById('new-user-email').value.trim(),
         role,
-        canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
         customRoleId: role === 'personalizado'
           ? document.getElementById('new-user-custom-role').value
-          : null
-      }))
-    }
-  });
-  if (error || data?.error) {
-    showToast(`No se pudo enviar la invitación: ${data?.error || error.message}. Verifica que la función segura esté desplegada y el SMTP configurado.`, 'alert');
-    return;
-  }
-  if (role === 'organization_admin') {
-    db.organizationMembers.push({
-      organizationId,
-      userId: data.userId,
-      role: 'organization_admin',
-      name: fullName,
-      email: data.email
-    });
-    openOrganizationProfile(organizationId);
-  } else {
-    const person = formatPersonName(fullName);
-    const customRoleId = role === 'personalizado' ? document.getElementById('new-user-custom-role').value : null;
-    const customRole = db.customRoles.find(item => item.id === customRoleId);
-    assignments.forEach(assignment => {
-      db.users.push({
-        id: data.userId,
-        farmId: assignment.farmId,
-        name: person.name,
-        lastName: person.lastName,
-        email: data.email,
-        role: role === 'farm_admin' ? 'granja_admin' : role,
-        customRoleId,
-        customRoleName: customRole?.name || '',
-        allSheds: assignment.allSheds || role === 'farm_admin',
+          : null,
         canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
-        shedIds: assignment.shedIds
-      });
-      assignment.shedIds.forEach(shedId => db.farmMemberSheds.push({
-        farmId: assignment.farmId,
-        userId: data.userId,
-        shedId
-      }));
+        assignments: assignments.map(assignment => ({
+          ...assignment,
+          role,
+          canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
+          customRoleId: role === 'personalizado'
+            ? document.getElementById('new-user-custom-role').value
+            : null
+        }))
+      }
     });
-    renderAdminPanel();
+    if (error || data?.error) {
+      showToast(`No se pudo enviar la invitación: ${data?.error || error.message}. Verifica que la función segura esté desplegada y el SMTP configurado.`, 'alert');
+      return;
+    }
+    if (role === 'organization_admin') {
+      db.organizationMembers.push({
+        organizationId,
+        userId: data.userId,
+        role: 'organization_admin',
+        name: fullName,
+        email: data.email
+      });
+      openOrganizationProfile(organizationId);
+    } else {
+      const person = formatPersonName(fullName);
+      const customRoleId = role === 'personalizado' ? document.getElementById('new-user-custom-role').value : null;
+      const customRole = db.customRoles.find(item => item.id === customRoleId);
+      assignments.forEach(assignment => {
+        db.users.push({
+          id: data.userId,
+          farmId: assignment.farmId,
+          name: person.name,
+          lastName: person.lastName,
+          email: data.email,
+          role: role === 'farm_admin' ? 'granja_admin' : role,
+          customRoleId,
+          customRoleName: customRole?.name || '',
+          allSheds: assignment.allSheds || role === 'farm_admin',
+          canManageInventory: document.getElementById('new-user-can-manage-inventory').checked,
+          shedIds: assignment.shedIds
+        });
+        assignment.shedIds.forEach(shedId => db.farmMemberSheds.push({
+          farmId: assignment.farmId,
+          userId: data.userId,
+          shedId
+        }));
+      });
+      renderAdminPanel();
+    }
+    closeModal('modal-new-user');
+    showToast(`Invitación enviada a ${data.email}`);
+  } finally {
+    submit.disabled = false;
+    submit.textContent = defaultLabel;
+    hideAppLoading();
+    form.querySelectorAll('input, select, button').forEach(control => {
+      if (control !== submit) control.disabled = false;
+    });
+    updateNewUserRoleControls();
   }
-  closeModal('modal-new-user');
-  showToast(`Invitación enviada a ${data.email}`);
 }
 
 function openNewFarmModal() {
