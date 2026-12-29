@@ -53,6 +53,7 @@ Deno.serve(async (request) => {
 
     const body = await request.json();
     const organizationId = String(body.organizationId ?? "");
+    const existingUserId = body.existingUserId ? String(body.existingUserId) : "";
     const fullName = String(body.fullName ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
     const role = String(body.role ?? "");
@@ -216,17 +217,72 @@ Deno.serve(async (request) => {
       }
     }
 
-    const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: fullName },
-      redirectTo: Deno.env.get("APP_URL") ?? "https://mackserviseg.github.io/mack-control-agro/",
-    });
-    if (inviteError) throw inviteError;
-    if (!inviteData.user) throw new Error("Supabase did not return the invited user.");
+    let targetUserId = existingUserId;
+    if (existingUserId) {
+      const { data: existingAuthData, error: existingAuthError } =
+        await admin.auth.admin.getUserById(existingUserId);
+      if (existingAuthError || !existingAuthData.user) {
+        return Response.json({ error: "The selected account was not found." }, { status: 404, headers: corsHeaders });
+      }
+      if ((existingAuthData.user.email ?? "").toLowerCase() !== email) {
+        return Response.json({ error: "The selected account email does not match." }, { status: 400, headers: corsHeaders });
+      }
+    } else {
+      const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+        data: { full_name: fullName },
+        redirectTo: Deno.env.get("APP_URL") ?? "https://mackserviseg.github.io/mack-control-agro/",
+      });
+      if (inviteError) throw inviteError;
+      if (!inviteData.user) throw new Error("Supabase did not return the invited user.");
+      targetUserId = inviteData.user.id;
+    }
+
+    let rpcAssignments = normalizedAssignments;
+    if (existingUserId) {
+      const [{ data: existingMemberships, error: existingMembershipError },
+        { data: existingShedScopes, error: existingShedScopeError },
+        { data: organizationFarms, error: organizationFarmsError }] = await Promise.all([
+        admin.from("farm_members")
+          .select("farm_id, role, custom_role_id, all_sheds, can_manage_inventory")
+          .eq("user_id", existingUserId),
+        admin.from("farm_member_sheds")
+          .select("farm_id, shed_id")
+          .eq("user_id", existingUserId),
+        admin.from("farms")
+          .select("id")
+          .eq("organization_id", organizationId),
+      ]);
+      if (existingMembershipError) throw existingMembershipError;
+      if (existingShedScopeError) throw existingShedScopeError;
+      if (organizationFarmsError) throw organizationFarmsError;
+      const selectedFarmIds = new Set(normalizedAssignments.map((assignment) => assignment.farmId));
+      const organizationFarmIds = new Set((organizationFarms ?? []).map((farm) => farm.id));
+      const shedScopes = new Map<string, string[]>();
+      for (const scope of existingShedScopes ?? []) {
+        const values = shedScopes.get(scope.farm_id) ?? [];
+        values.push(scope.shed_id);
+        shedScopes.set(scope.farm_id, values);
+      }
+      rpcAssignments = [
+        ...(existingMemberships ?? [])
+          .filter((membership) =>
+            organizationFarmIds.has(membership.farm_id) && !selectedFarmIds.has(membership.farm_id))
+          .map((membership) => ({
+            farmId: membership.farm_id,
+            role: membership.role,
+            customRoleId: membership.custom_role_id,
+            allSheds: membership.all_sheds === true,
+            shedIds: shedScopes.get(membership.farm_id) ?? [],
+            canManageInventory: membership.can_manage_inventory === true,
+          })),
+        ...normalizedAssignments,
+      ];
+    }
 
     const { error: assignmentError } = await admin.rpc("apply_user_farm_access", {
-      target_user_id: inviteData.user.id,
+      target_user_id: targetUserId,
       target_organization_id: organizationId,
-      assignments: normalizedAssignments,
+      assignments: rpcAssignments,
     });
     if (assignmentError) {
       console.error("Invitation sent but farm assignments failed:", assignmentError);
@@ -235,7 +291,7 @@ Deno.serve(async (request) => {
       }, { status: 500, headers: corsHeaders });
     }
     const { error: inventoryPermissionError } = await admin.rpc("apply_user_inventory_permissions", {
-      target_user_id: inviteData.user.id,
+      target_user_id: targetUserId,
       assignments: normalizedAssignments.map((assignment) => ({
         farmId: assignment.farmId,
         canManageInventory: assignment.canManageInventory,
@@ -248,7 +304,7 @@ Deno.serve(async (request) => {
       }, { status: 500, headers: corsHeaders });
     }
 
-    return Response.json({ email, userId: inviteData.user.id }, { headers: corsHeaders });
+    return Response.json({ email, userId: targetUserId, existing: Boolean(existingUserId) }, { headers: corsHeaders });
   } catch (error) {
     console.error("invite-farm-member failed:", error);
     return Response.json({

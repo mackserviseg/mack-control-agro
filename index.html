@@ -1261,6 +1261,7 @@
       <h3 id="new-user-title" class="font-display text-xl font-bold text-white">Crear Perfil Operativo</h3>
       <input id="new-user-organization-id" type="hidden" />
       <input id="new-user-mode" type="hidden" />
+      <input id="new-user-target-id" type="hidden" />
       <div class="grid grid-cols-2 gap-3">
         <input id="new-user-name" type="text" required placeholder="Nombre" class="bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
         <input id="new-user-last" type="text" required placeholder="Apellido" class="bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
@@ -1300,8 +1301,11 @@
         </button>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-        <p class="text-xs text-slate-400">La recuperación se envía una sola vez a esta cuenta.</p>
-        <button id="user-access-recovery" type="button" class="btn-outline rounded-lg px-3 py-2 text-xs">Enviar recuperación</button>
+        <p class="text-xs text-slate-400">Gestiona la cuenta y sus asignaciones de granja.</p>
+        <div class="flex flex-wrap gap-2">
+          <button id="user-access-recovery" type="button" class="btn-outline rounded-lg px-3 py-2 text-xs">Enviar recuperación</button>
+          <button id="user-access-add" type="button" class="btn-primary rounded-lg px-3 py-2 text-xs">Agregar acceso</button>
+        </div>
       </div>
       <p class="text-xs text-slate-400">Las acciones de cada tarjeta solo afectan la asignación de esa granja.</p>
       <div id="user-access-list" class="space-y-3"></div>

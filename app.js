@@ -1070,6 +1070,10 @@ function openUserAccessModal(userId) {
     `${user.name || ''} ${user.lastName || ''}`.trim() || user.email;
   document.getElementById('user-access-modal-email').textContent = user.email;
   document.getElementById('user-access-recovery').onclick = () => sendMemberRecovery(user.email);
+  document.getElementById('user-access-add').onclick = () => {
+    closeModal('modal-user-access');
+    openNewUserModal('add-access', userId);
+  };
   document.getElementById('user-access-list').innerHTML = accesses.map(access => {
     const farm = db.farms.find(item => item.id === access.farmId);
     const canManage = isFarmAdmin(currentUser, access.farmId) && access.id !== currentUser.id;
@@ -4799,7 +4803,7 @@ function getAssignableFarms(organizationId) {
   return farmsInOrganization.filter(farm => manageableIds.has(farm.id));
 }
 
-function openNewUserModal(mode = 'farm-member') {
+function openNewUserModal(mode = 'farm-member', targetUserId = '') {
   const selectedFarm = db.farms.find(farm =>
     farm.id === getSelectedAdminFarmId() && isActiveFarm(farm)
   );
@@ -4820,7 +4824,25 @@ function openNewUserModal(mode = 'farm-member') {
     return;
   }
   const organization = db.organizations.find(item => item.id === organizationId);
-  const assignableFarms = getAssignableFarms(organizationId);
+  const targetUser = mode === 'add-access'
+    ? db.users.find(item => item.id === targetUserId)
+    : null;
+  const existingFarmIds = new Set(targetUser
+    ? db.users.filter(item =>
+      item.id === targetUserId &&
+      db.farms.find(farm => farm.id === item.farmId)?.organizationId === organizationId
+    ).map(item => item.farmId)
+    : []);
+  const assignableFarms = getAssignableFarms(organizationId)
+    .filter(farm => !existingFarmIds.has(farm.id));
+  if (mode === 'add-access' && !targetUser) {
+    showToast('No se encontró la cuenta seleccionada.', 'alert');
+    return;
+  }
+  if (mode === 'add-access' && !assignableFarms.length) {
+    showToast('Esta cuenta ya tiene acceso a todas las granjas disponibles.', 'alert');
+    return;
+  }
   if (mode !== 'organization-admin' && !assignableFarms.length) {
     showToast('No tienes granjas administradas disponibles para asignar.', 'alert');
     return;
@@ -4828,6 +4850,13 @@ function openNewUserModal(mode = 'farm-member') {
 
   document.getElementById('new-user-organization-id').value = organizationId;
   document.getElementById('new-user-mode').value = mode;
+  document.getElementById('new-user-target-id').value = targetUserId;
+  document.getElementById('new-user-name').value = targetUser?.name || '';
+  document.getElementById('new-user-last').value = targetUser?.lastName || '';
+  document.getElementById('new-user-email').value = targetUser?.email || '';
+  document.getElementById('new-user-name').readOnly = mode === 'add-access';
+  document.getElementById('new-user-last').readOnly = mode === 'add-access';
+  document.getElementById('new-user-email').readOnly = mode === 'add-access';
   document.getElementById('new-user-can-manage-inventory').checked = false;
   document.getElementById('new-user-inventory-permission').classList.toggle(
     'hidden',
@@ -4835,12 +4864,14 @@ function openNewUserModal(mode = 'farm-member') {
   );
   document.getElementById('new-user-title').textContent = mode === 'organization-admin'
     ? `Crear administrador · ${organization?.name || 'Avícola'}`
-    : 'Crear perfil de usuario';
+    : mode === 'add-access' ? 'Agregar acceso a una granja' : 'Crear perfil de usuario';
   document.getElementById('new-user-role-section').classList.toggle('hidden', mode === 'organization-admin');
   document.getElementById('new-user-farm-assignments').classList.toggle('hidden', mode === 'organization-admin');
   document.getElementById('new-user-invitation-note').textContent = mode === 'organization-admin'
     ? 'Se enviará una invitación. El administrador tendrá acceso a las granjas de esta avícola.'
-    : 'Se enviará una invitación para que la persona cree su contraseña. Puedes asignarla a varias granjas y limitar sus galpones.';
+    : mode === 'add-access'
+      ? 'La cuenta conservará su contraseña actual. Selecciona la nueva granja y el rol que tendrá allí.'
+      : 'Se enviará una invitación para que la persona cree su contraseña. Puedes asignarla a varias granjas y limitar sus galpones.';
 
   const selectedFarmId = currentFarmDetailId || selectedFarm?.id || currentUser.farmId;
   document.getElementById('new-user-farm-assignments').innerHTML = assignableFarms.map(farm => {
@@ -4890,7 +4921,7 @@ function openNewUserModal(mode = 'farm-member') {
     .join('');
   document.getElementById('new-user-submit').textContent = mode === 'organization-admin'
     ? 'Enviar invitación'
-    : 'Crear usuario';
+    : mode === 'add-access' ? 'Agregar acceso' : 'Crear usuario';
   updateNewUserRoleControls();
   openModal('modal-new-user');
 }
@@ -4999,6 +5030,7 @@ async function createUser(e) {
   const defaultLabel = submit.textContent;
   const organizationId = document.getElementById('new-user-organization-id').value;
   const mode = document.getElementById('new-user-mode').value;
+  const existingUserId = document.getElementById('new-user-target-id').value;
   const fullName = `${document.getElementById('new-user-name').value.trim()} ${document.getElementById('new-user-last').value.trim()}`.trim();
   if (!hasActiveOrganizationScope(organizationId)) {
     showToast('Esta avícola está archivada; no se pueden crear usuarios nuevos.', 'alert');
@@ -5007,7 +5039,7 @@ async function createUser(e) {
   const role = mode === 'organization-admin'
     ? 'organization_admin'
     : document.getElementById('new-user-role').value;
-  const assignments = mode === 'organization-admin' ? [] :
+  const newAssignments = mode === 'organization-admin' ? [] :
     [...document.querySelectorAll('.new-user-farm-checkbox:checked')].map(input => {
       const farmId = input.value;
       const scope = document.querySelector(`.new-user-farm-scope[data-farm-id="${CSS.escape(farmId)}"]`);
@@ -5019,6 +5051,7 @@ async function createUser(e) {
           .map(shed => shed.value)
       };
     });
+  const assignments = newAssignments;
   if (mode !== 'organization-admin' && (!assignments.length || assignments.some(assignment => {
     const farm = db.farms.find(item => item.id === assignment.farmId);
     return !isActiveFarm(farm) || assignment.shedIds.some(shedId => {
@@ -5036,6 +5069,7 @@ async function createUser(e) {
     const { data, error } = await supabaseClient.functions.invoke('invite-farm-member', {
       body: {
         organizationId,
+        existingUserId: existingUserId || null,
         fullName,
         email: document.getElementById('new-user-email').value.trim(),
         role,
@@ -5093,7 +5127,9 @@ async function createUser(e) {
       renderAdminPanel();
     }
     closeModal('modal-new-user');
-    showToast(`Invitación enviada a ${data.email}`);
+    showToast(mode === 'add-access'
+      ? `Acceso agregado para ${data.email}.`
+      : `Invitación enviada a ${data.email}`);
   } finally {
     submit.disabled = false;
     submit.textContent = defaultLabel;
