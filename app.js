@@ -1008,19 +1008,16 @@ function renderProfileView() {
     const entityId = `profile-${user.id}`;
     const accessRows = user.accesses.map(access => {
       const farm = db.farms.find(item => item.id === access.farmId);
-      const canManage = isFarmAdmin(currentUser, access.farmId) && access.id !== currentUser.id;
       return `<div class="border-l-2 border-klein/60 pl-3">
         <p class="text-xs text-blue-300">${escapeHtml(farm?.name || 'Granja')} · ${escapeHtml(getRoleLabel(access.role, access.customRoleId))}</p>
-        ${canManage ? `<div class="mt-2 flex flex-wrap gap-2">
-          <button type="button" data-email="${escapeHtml(access.email)}" onclick="sendMemberRecovery(this.dataset.email)" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px]">Enviar recuperación</button>
-          <button type="button" onclick="editUserProfile('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-secondary rounded-lg px-2.5 py-1.5 text-[11px]">Modificar</button>
-          <button type="button" onclick="removeFarmMember('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px] text-red-300">Quitar acceso</button>
-        </div>` : ''}
       </div>`;
     }).join('');
+    const canManage = user.accesses.some(access =>
+      isFarmAdmin(currentUser, access.farmId) && access.id !== currentUser.id);
     return `<article class="entity-card rounded-xl glass-panel border border-white/10 p-4 space-y-3"
       data-entity-id="${escapeHtml(entityId)}" ontouchstart="beginEntitySwipe(event)"
       ontouchend="finishEntitySwipe(event, '${escapeHtml(entityId)}')">
+        ${canManage ? `<button type="button" class="entity-action-toggle" onclick="openUserAccessModal('${escapeHtml(user.id)}')" aria-label="Gestionar accesos de ${escapeHtml(user.name || user.email)}"><i data-lucide="ellipsis" class="h-5 w-5"></i></button>` : ''}
         <div>
           <p class="font-semibold text-white">${escapeHtml(`${user.name} ${user.lastName}`.trim() || user.email)}</p>
           <p class="text-xs text-slate-400">${escapeHtml(user.email)}</p>
@@ -1059,6 +1056,35 @@ function renderProfileView() {
     ? userCards.join('')
     : '<p class="text-sm text-slate-400">No hay usuarios para administrar.</p>';
   if (window.lucide) lucide.createIcons();
+}
+
+function openUserAccessModal(userId) {
+  const user = db.users.find(item => item.id === userId);
+  if (!user) {
+    showToast('No se encontró el usuario seleccionado.', 'alert');
+    return;
+  }
+  const accesses = db.users.filter(item =>
+    item.id === userId && isActiveFarm(db.farms.find(farm => farm.id === item.farmId)));
+  document.getElementById('user-access-modal-title').textContent =
+    `${user.name || ''} ${user.lastName || ''}`.trim() || user.email;
+  document.getElementById('user-access-modal-email').textContent = user.email;
+  document.getElementById('user-access-list').innerHTML = accesses.map(access => {
+    const farm = db.farms.find(item => item.id === access.farmId);
+    const canManage = isFarmAdmin(currentUser, access.farmId) && access.id !== currentUser.id;
+    return `<div class="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+      <div>
+        <p class="font-semibold text-white">${escapeHtml(farm?.name || 'Granja')}</p>
+        <p class="text-xs text-blue-300">${escapeHtml(getRoleLabel(access.role, access.customRoleId))}</p>
+      </div>
+      ${canManage ? `<div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" data-email="${escapeHtml(access.email)}" onclick="sendMemberRecovery(this.dataset.email)" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px]">Enviar recuperación</button>
+        <button type="button" onclick="closeModal('modal-user-access'); editUserProfile('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-secondary rounded-lg px-2.5 py-1.5 text-[11px]">Modificar</button>
+        <button type="button" onclick="closeModal('modal-user-access'); removeFarmMember('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px] text-red-300">Quitar acceso</button>
+      </div>` : '<p class="mt-2 text-[11px] text-slate-500">Sin acciones disponibles para esta granja.</p>'}
+    </div>`;
+  }).join('');
+  openModal('modal-user-access');
 }
 
 async function saveOwnProfile(event) {
