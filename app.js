@@ -993,24 +993,39 @@ function renderProfileView() {
     isActiveFarm(db.farms.find(farm => farm.id === user.farmId)) &&
     (!selectedOrganizationId || selectedOrganizationId === 'all' ||
       db.farms.find(farm => farm.id === user.farmId)?.organizationId === selectedOrganizationId));
-  const farmUserCards = visibleUsers.map(user => {
-    const farm = db.farms.find(item => item.id === user.farmId);
-    const canManage = isFarmAdmin(currentUser, user.farmId) && user.id !== currentUser.id;
-    const entityId = `profile-${user.id}-${user.farmId}`;
+  const groupedUsers = [];
+  visibleUsers.forEach(user => {
+    let group = groupedUsers.find(item => item.id === user.id);
+    if (!group) {
+      group = { ...user, accesses: [] };
+      groupedUsers.push(group);
+    }
+    if (!group.accesses.some(access => access.farmId === user.farmId)) {
+      group.accesses.push(user);
+    }
+  });
+  const farmUserCards = groupedUsers.map(user => {
+    const entityId = `profile-${user.id}`;
+    const accessRows = user.accesses.map(access => {
+      const farm = db.farms.find(item => item.id === access.farmId);
+      const canManage = isFarmAdmin(currentUser, access.farmId) && access.id !== currentUser.id;
+      return `<div class="border-l-2 border-klein/60 pl-3">
+        <p class="text-xs text-blue-300">${escapeHtml(farm?.name || 'Granja')} · ${escapeHtml(getRoleLabel(access.role, access.customRoleId))}</p>
+        ${canManage ? `<div class="mt-2 flex flex-wrap gap-2">
+          <button type="button" data-email="${escapeHtml(access.email)}" onclick="sendMemberRecovery(this.dataset.email)" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px]">Enviar recuperación</button>
+          <button type="button" onclick="editUserProfile('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-secondary rounded-lg px-2.5 py-1.5 text-[11px]">Modificar</button>
+          <button type="button" onclick="removeFarmMember('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px] text-red-300">Quitar acceso</button>
+        </div>` : ''}
+      </div>`;
+    }).join('');
     return `<article class="entity-card rounded-xl glass-panel border border-white/10 p-4 space-y-3"
       data-entity-id="${escapeHtml(entityId)}" ontouchstart="beginEntitySwipe(event)"
       ontouchend="finishEntitySwipe(event, '${escapeHtml(entityId)}')">
-      ${canManage ? `<button type="button" class="entity-action-toggle" onclick="toggleEntityActions('${escapeHtml(entityId)}')" aria-label="Acciones de ${escapeHtml(user.name)}"><i data-lucide="ellipsis" class="h-5 w-5"></i></button>` : ''}
         <div>
           <p class="font-semibold text-white">${escapeHtml(`${user.name} ${user.lastName}`.trim() || user.email)}</p>
           <p class="text-xs text-slate-400">${escapeHtml(user.email)}</p>
-          <p class="mt-1 text-xs text-blue-300">${escapeHtml(farm?.name || 'Granja')} · ${escapeHtml(getRoleLabel(user.role, user.customRoleId))}</p>
+          <div class="mt-3 space-y-3">${accessRows}</div>
         </div>
-      ${canManage ? `<div class="entity-actions flex flex-wrap gap-2">
-          <button type="button" data-email="${escapeHtml(user.email)}" onclick="sendMemberRecovery(this.dataset.email)" class="btn-outline rounded-lg px-3 py-2 text-xs">Enviar recuperación</button>
-          <button type="button" onclick="editUserProfile('${escapeHtml(user.id)}', '${escapeHtml(user.farmId)}')" class="btn-secondary rounded-lg px-3 py-2 text-xs">Modificar</button>
-          <button type="button" onclick="removeFarmMember('${escapeHtml(user.id)}', '${escapeHtml(user.farmId)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-red-300">Quitar acceso</button>
-        </div>` : ''}
       </article>`;
   });
   const organizationAdminCards = db.organizationMembers
