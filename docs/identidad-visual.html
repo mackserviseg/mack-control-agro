@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Identidad visual · MACK CONTROL AGRO</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --ink: #0f172a; --muted: #475569; --line: rgba(15, 23, 42, 0.16); --klein: #0047AB; --ducati: #E60000; --navy: #0A192F; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, sans-serif; color: var(--ink); background: #f8fafc; line-height: 1.6; }
+    h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; line-height: 1.2; margin: 0 0 .6rem; }
+    header { background: var(--navy); color: #fff; padding: 3.5rem 1.25rem; border-bottom: 6px solid var(--ducati); }
+    header > div, main { max-width: 1040px; margin: 0 auto; }
+    header h1 { font-size: clamp(2rem, 6vw, 3.2rem); }
+    header p { color: #cbd5e1; margin: 0; max-width: 62ch; }
+    main { padding: 1rem 1.25rem 4rem; }
+    section { padding-top: 2.75rem; }
+    h2 { font-size: 1.5rem; border-left: 5px solid var(--klein); padding-left: .75rem; }
+    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-top: 1rem; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 1rem; box-shadow: 0 10px 28px rgba(15, 23, 42, .08); padding: 1.1rem; }
+    .swatch { padding: 0; overflow: hidden; }
+    .swatch i { display: block; height: 92px; border-bottom: 1px solid var(--line); }
+    .swatch div { padding: .8rem 1rem; font-size: .85rem; }
+    .swatch b { display: block; font-size: .95rem; }
+    code { font-family: Consolas, monospace; background: #e2e8f0; border-radius: .35rem; padding: 0 .35rem; font-size: .85em; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); font-size: .9rem; margin-top: 1rem; }
+    th { background: var(--navy); color: #fff; text-align: left; }
+    th, td { padding: .6rem .8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .scroll { overflow-x: auto; }
+    .btn { display: inline-block; border-radius: .75rem; padding: .75rem 1.3rem; font-weight: 700; font-size: .9rem; margin: 0 .5rem .5rem 0; }
+    .logo-box { display: flex; align-items: center; justify-content: center; min-height: 130px; }
+    .logo-box img { max-width: 100%; max-height: 90px; }
+    .pdf-band { background: #B5B5B5; font-weight: 700; padding: .45rem .7rem; }
+    .pdf-row { padding: .45rem .7rem; background: #E6E6E6; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>MACK CONTROL AGRO</h1>
+      <p>Identidad visual de la plataforma de Mackserviseg SAS. Carácter: industrial, confiable y directo; hecho para leerse de noche, al sol y desde un celular.</p>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Logo</h2>
+      <div class="grid">
+        <div class="card logo-box"><img src="../img/logo-mackserviseg.png" alt="Logo principal de Mackserviseg"></div>
+        <div class="card logo-box"><img src="../img/Logotipo_con_Slogan_sin_fondo.png" alt="Logotipo con eslogan"></div>
+        <div class="card logo-box"><img src="../img/Logotipo_Nombre_sin_fondo.png" alt="Logotipo de nombre"></div>
+        <div class="card logo-box" style="background:#0B0E14"><img src="../img/Logotipo_Nombre_sin_fondo.png" alt="Logotipo en blanco sobre fondo oscuro" style="filter:brightness(0) invert(1)"></div>
+      </div>
+      <ul>
+        <li>Reportes PDF y correos: <code>img/logo-mackserviseg.png</code>.</li>
+        <li>Sobre fondo oscuro el logotipo va en blanco; sobre fondo claro, en sus colores.</li>
+        <li>Dejar alrededor un margen libre igual a la altura de la “M”. No deformar, rotar ni poner sombras al logo.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Colores de marca</h2>
+      <div class="grid">
+        <div class="card swatch"><i style="background:#E60000"></i><div><b>Rojo Ducati</b><code>#E60000</code><br>Acción principal, alertas e incidentes.</div></div>
+        <div class="card swatch"><i style="background:#0047AB"></i><div><b>Azul Klein</b><code>#0047AB</code><br>Navegación, acciones secundarias, datos.</div></div>
+        <div class="card swatch"><i style="background:#0A192F"></i><div><b>Azul marino</b><code>#0A192F</code><br>Encabezados de tablas y documentos.</div></div>
+        <div class="card swatch"><i style="background:#0B0E14"></i><div><b>Obsidiana</b><code>#0B0E14</code><br>Fondo del tema Negro.</div></div>
+        <div class="card swatch"><i style="background:#151A23"></i><div><b>Superficie</b><code>#151A23</code><br>Tarjetas y paneles oscuros.</div></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Temas</h2>
+      <p>El usuario elige entre tres temas. Negro es el predeterminado.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Token</th><th>Negro</th><th>Blanco</th><th>Sky Blue</th></tr></thead>
+          <tbody>
+            <tr><td>Fondo de página</td><td><code>#0B0E14</code></td><td><code>#F8FAFC</code></td><td><code>#E8F5FF</code></td></tr>
+            <tr><td>Superficie</td><td><code>#151A23</code></td><td><code>#EEF2F7</code></td><td><code>#DCEDF9</code></td></tr>
+            <tr><td>Texto</td><td><code>#F8FAFC</code></td><td><code>#0F172A</code></td><td><code>#123047</code></td></tr>
+            <tr><td>Texto secundario</td><td><code>#A7B0BF</code></td><td><code>#475569</code></td><td><code>#496276</code></td></tr>
+            <tr><td>Acento azul</td><td><code>#0047AB</code></td><td><code>#0047AB</code></td><td><code>#0369A1</code></td></tr>
+            <tr><td>Acento rojo</td><td><code>#E60000</code></td><td><code>#E60000</code></td><td><code>#E53935</code></td></tr>
+            <tr><td>Bordes en el landing</td><td>blanco 12 %</td><td>pizarra 20 %</td><td>pizarra 20 %</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Colores de estado (panel de métricas)</h2>
+      <p>El color nunca es la única señal: siempre va con texto o número.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Significado</th><th>Tema oscuro</th><th>Temas claros</th></tr></thead>
+          <tbody>
+            <tr><td>Informativo</td><td><code>#3B82F6</code></td><td><code>#0047AB</code></td></tr>
+            <tr><td>Bien</td><td><code>#22C55E</code></td><td><code>#15803D</code></td></tr>
+            <tr><td>Atención</td><td><code>#F59E0B</code></td><td><code>#B45309</code></td></tr>
+            <tr><td>Crítico</td><td><code>#F04444</code></td><td><code>#C80000</code></td></tr>
+            <tr><td>Complementario</td><td><code>#A78BFA</code></td><td><code>#6D28D9</code></td></tr>
+            <tr><td>Excel (botones de inventario)</td><td colspan="2"><code>#1D6F42</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Tipografía</h2>
+      <div class="grid">
+        <div class="card"><h3 style="font-size:2rem">Space Grotesk</h3><p>Títulos, cifras grandes y puntajes. Pesos 500, 600 y 700. Clase <code>font-display</code>.</p></div>
+        <div class="card"><h3 style="font-family:Inter;font-size:2rem">Inter</h3><p>Texto corrido, formularios y tablas. Pesos 400 a 700. Clase <code>font-sans</code>.</p></div>
+      </div>
+      <ul>
+        <li>Título principal: 30–48 px · Título de sección: 24–30 px · Cuerpo: 14–16 px.</li>
+        <li>Antetítulos: 12 px, mayúsculas y espaciado amplio, en azul o rojo.</li>
+        <li>Los campos de formulario usan mínimo 16 px en móvil para evitar el zoom automático.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Componentes</h2>
+      <div class="card">
+        <span class="btn" style="background:#E60000;color:#fff">Acción principal</span>
+        <span class="btn" style="background:#0047AB;color:#fff">Acción secundaria</span>
+        <span class="btn" style="border:1px solid rgba(15,23,42,.26)">Acción de apoyo</span>
+        <span class="btn" style="background:#1D6F42;color:#fff">Excel</span>
+      </div>
+      <ul>
+        <li><b>Tarjetas</b> (<code>glass-panel</code>): radio de 16 px, borde de 1 px y sombra suave. En temas claros, las tarjetas informativas del landing llevan borde superior de 4 px alternando azul y rojo.</li>
+        <li><b>Botones</b>: radio de 12 px y altura mínima táctil de 44 px. Un solo botón rojo principal por bloque.</li>
+        <li><b>Navegación</b>: menú visible en escritorio; menú hamburguesa únicamente en el celular.</li>
+        <li><b>Iconos</b>: Lucide, trazo de 2 px.</li>
+        <li><b>Movimiento</b>: transiciones de 0,2–0,65 s y aparición al desplazarse. Se desactivan con “reducir movimiento”.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Reportes PDF y Excel</h2>
+      <div class="card">
+        <div class="pdf-band">Fecha &nbsp;·&nbsp; Galpón &nbsp;·&nbsp; Detalle</div>
+        <div class="pdf-row">Estilo de extracto bancario: franjas grises, filas claras y logo arriba a la izquierda.</div>
+      </div>
+      <ul>
+        <li>PDF: A4 horizontal, título en azul marino a la derecha, encabezados <code>#B5B5B5</code>, filas <code>#E6E6E6</code>.</li>
+        <li>Excel: primera fila en negrita, centrada verticalmente e inmovilizada.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Voz</h2>
+      <ul>
+        <li>Español claro y en segunda persona: “Registra”, “Descarga”, “Revisa”.</li>
+        <li>Frases cortas y palabras del campo: galpón, lona, bulto, ronda, lote.</li>
+        <li>Los errores dicen qué pasó y qué hacer, sin culpar al usuario.</li>
+        <li>Fechas en formato colombiano y cifras con separador de miles <code>1.000</code>.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

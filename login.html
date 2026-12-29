@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://xmhjuvxbqhedgrjfenjf.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0A192F" />
+  <title>Iniciar sesión | MACK CONTROL AGRO</title>
+  <meta name="description" content="Acceso seguro a Mack Control Agro para administradores y equipo de granja." />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <link rel="icon" type="image/png" href="img/Favicon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="login.css" />
+</head>
+<body>
+  <main class="auth">
+    <section class="auth-brand" aria-label="Mack Control Agro">
+      <a class="auth-logo" href="index.html">
+        <img src="img/Favicon.png" alt="" width="40" height="40" />
+        <span>MACK <b>CONTROL</b> AGRO<small>Mackserviseg SAS</small></span>
+      </a>
+
+      <div class="auth-pitch">
+        <h1>Tu granja bajo control,<br /><em>galpón por galpón.</em></h1>
+        <p>Rondas, alimento, mortalidad e inventario registrados desde el celular, con la evidencia que protege tu producción.</p>
+        <ul class="auth-features">
+          <li><i data-lucide="scan-qr-code"></i>Reportes con QR, GPS y foto</li>
+          <li><i data-lucide="package-check"></i>Control de bultos y antirrobo</li>
+          <li><i data-lucide="gauge"></i>Métricas y puntaje de granja</li>
+          <li><i data-lucide="shield-check"></i>Acceso por roles y galpones</li>
+        </ul>
+        <figure class="auth-preview" aria-hidden="true">
+          <figcaption>Así se ve tu resumen diario <span>Ejemplo</span></figcaption>
+          <div class="auth-preview-grid">
+            <div><small>Bultos consumidos</small><strong>16,5</strong></div>
+            <div><small>Viabilidad</small><strong class="ok">97,8 %</strong></div>
+            <div><small>Puntaje</small><strong>B · 82</strong></div>
+          </div>
+          <svg viewBox="0 0 300 60" preserveAspectRatio="none">
+            <path class="area" d="M0 50 L40 42 L80 45 L120 30 L160 34 L200 20 L240 24 L300 8 L300 60 L0 60Z" />
+            <path class="line" d="M0 50 L40 42 L80 45 L120 30 L160 34 L200 20 L240 24 L300 8" />
+          </svg>
+        </figure>
+      </div>
+
+      <footer>© <span id="auth-year"></span> Mackserviseg SAS · <a href="privacidad.html">Privacidad</a> · <a href="terminos.html">Términos</a> · <a href="seguridad.html">Seguridad</a></footer>
+    </section>
+
+    <section class="auth-panel">
+      <a class="auth-back" href="index.html"><i data-lucide="arrow-left"></i>Volver al inicio</a>
+      <a class="auth-logo auth-logo-mobile" href="index.html">
+        <img src="img/Favicon.png" alt="" width="40" height="40" />
+        <span>MACK <b>CONTROL</b> AGRO<small>Mackserviseg SAS</small></span>
+      </a>
+      <div id="auth-card" class="auth-card">
+        <noscript><p class="auth-message is-error">Activa JavaScript para iniciar sesión.</p></noscript>
+
+        <form id="login-form" novalidate>
+          <header>
+            <h2>Iniciar sesión</h2>
+            <p>Ingresa con el correo y la contraseña de tu cuenta.</p>
+          </header>
+          <label for="login-email">Correo electrónico</label>
+          <div class="auth-field">
+            <i data-lucide="mail"></i>
+            <input id="login-email" name="email" type="email" autocomplete="username" inputmode="email" required placeholder="correo@ejemplo.com" />
+          </div>
+          <div class="auth-row">
+            <label for="login-pass">Contraseña</label>
+            <button type="button" class="auth-link" data-help="recover">¿Olvidaste tu contraseña?</button>
+          </div>
+          <div class="auth-field">
+            <i data-lucide="lock"></i>
+            <input id="login-pass" name="password" type="password" autocomplete="current-password" required placeholder="Tu contraseña" />
+            <button type="button" id="login-toggle" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="login-pass"><i data-lucide="eye"></i></button>
+          </div>
+          <p id="login-caps" class="auth-hint" hidden>Bloq Mayús está activado.</p>
+          <p id="login-message" class="auth-message" role="alert" hidden></p>
+          <button id="login-submit" type="submit" class="auth-primary">Entrar al sistema</button>
+          <div class="auth-divider"><span>¿Primer ingreso?</span></div>
+          <button type="button" class="auth-secondary" data-help="activate"><i data-lucide="key-round"></i>Activar mi cuenta</button>
+          <p class="auth-footnote">Las cuentas las crea el administrador de tu granja. <a href="contacto.html">Solicitar acceso</a></p>
+        </form>
+
+        <form id="help-form" novalidate hidden>
+          <header>
+            <h2 id="help-title"></h2>
+            <p id="help-description"></p>
+          </header>
+          <ol class="auth-steps">
+            <li>Escribe el correo de tu cuenta.</li>
+            <li>Abre el mensaje de Mack Control Agro (revisa también spam).</li>
+            <li>Crea una contraseña de mínimo 12 caracteres.</li>
+          </ol>
+          <label for="help-email">Correo de tu cuenta</label>
+          <div class="auth-field">
+            <i data-lucide="mail"></i>
+            <input id="help-email" type="email" autocomplete="email" required placeholder="correo@ejemplo.com" />
+          </div>
+          <p id="help-message" class="auth-message" role="status" hidden></p>
+          <button id="help-submit" type="submit" class="auth-primary">Enviar enlace seguro</button>
+          <button type="button" id="help-back" class="auth-secondary">Volver a iniciar sesión</button>
+        </form>
+      </div>
+      <p class="auth-trust"><i data-lucide="shield"></i>Conexión cifrada. Nunca te pediremos la contraseña por teléfono, WhatsApp ni correo.</p>
+    </section>
+  </main>
+
+  <script src="vendor/lucide.min.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="supabase-config.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

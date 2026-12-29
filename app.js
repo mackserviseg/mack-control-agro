@@ -95,9 +95,9 @@ let metricsInventoryRows = [];
 let metricsFlockRows = [];
 let metricsLowStockCount = null;
 let metricsRequestSequence = 0;
+let metricsContext = null;
 let pendingReports = [];
 let pendingSyncInProgress = false;
-let authHelpMode = null;
 let swipeStartY = 0;
 let pullRefreshInProgress = false;
 
@@ -374,37 +374,9 @@ function closeModal(id) {
   if (id === 'modal-report') resetReportPhoto();
 }
 
-function openLoginModal() {
-  document.getElementById('login-error').classList.add('hidden');
-  hideAuthHelp();
-  openModal('modal-login');
-}
-
-function showAuthHelp(mode) {
-  authHelpMode = mode;
-  document.getElementById('auth-help-form').classList.remove('hidden');
-  document.getElementById('auth-help-buttons').classList.add('hidden');
-  document.getElementById('auth-help-title').textContent = mode === 'activate'
-    ? 'Activa tu primer ingreso'
-    : 'Recupera tu contraseña';
-  document.getElementById('auth-help-description').textContent = mode === 'activate'
-    ? 'Te enviaremos un correo para crear la contraseña y activar tu cuenta.'
-    : 'Te enviaremos un enlace seguro para crear una contraseña nueva. No necesitas recordar la anterior.';
-  document.getElementById('auth-help-email').value =
-    document.getElementById('login-email').value.trim();
-  updateAuthHelpButton();
-}
-
-function hideAuthHelp() {
-  authHelpMode = null;
-  document.getElementById('auth-help-form')?.classList.add('hidden');
-  document.getElementById('auth-help-buttons')?.classList.remove('hidden');
-}
-
-function updateAuthHelpButton() {
-  const email = document.getElementById('auth-help-email');
-  const submit = document.getElementById('auth-help-submit');
-  if (email && submit) submit.disabled = !email.validity.valid;
+function goToLogin(notice = '') {
+  if (notice) sessionStorage.setItem('mack-login-notice', notice);
+  window.location.replace('login.html');
 }
 
 function blobFromCanvas(canvas, quality) {
@@ -781,16 +753,6 @@ async function loadAuthenticatedWorkspace(authUser) {
   };
 }
 
-function setLoginError(message) {
-  const error = document.getElementById('login-error');
-  error.textContent = message;
-  error.classList.remove('hidden');
-  const card = document.getElementById('login-card');
-  card.classList.remove('shake');
-  void card.offsetWidth;
-  card.classList.add('shake');
-}
-
 function togglePasswordVisibility(inputId, button) {
   const input = document.getElementById(inputId);
   const isVisible = input.type === 'text';
@@ -799,37 +761,6 @@ function togglePasswordVisibility(inputId, button) {
   button.setAttribute('title', isVisible ? 'Mostrar contraseña' : 'Ocultar contraseña');
   button.innerHTML = `<i data-lucide="${isVisible ? 'eye' : 'eye-off'}" class="w-4 h-4"></i>`;
   if (window.lucide) lucide.createIcons();
-}
-
-async function handleLogin(e) {
-  e.preventDefault();
-  if (!supabaseClient) {
-    setLoginError('No se pudo conectar con el servicio de autenticación. Recarga la página e inténtalo de nuevo.');
-    return;
-  }
-  const email = document.getElementById('login-email').value.trim().toLowerCase();
-  const pass = document.getElementById('login-pass').value;
-  const submit = e.currentTarget.querySelector('[type="submit"]');
-  document.getElementById('login-error').classList.add('hidden');
-  submit.disabled = true;
-  showAppLoading('Verificando tus datos y preparando tu espacio…');
-  try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
-    if (error) {
-      setLoginError('No fue posible iniciar sesión. Revisa el correo y la contraseña.');
-      return;
-    }
-    const user = await loadAuthenticatedWorkspace(data.user);
-    startSession(user);
-  } catch (workspaceError) {
-    const { error: signOutError } = await supabaseClient.auth.signOut();
-    if (signOutError) console.error('Could not clear an incomplete sign-in session:', signOutError);
-    const message = workspaceError instanceof Error ? workspaceError.message : 'No se pudo cargar tu perfil.';
-    setLoginError(message);
-  } finally {
-    submit.disabled = false;
-    hideAppLoading();
-  }
 }
 
 function saveNavigationState() {
@@ -849,7 +780,6 @@ function startSession(user, { notify = true } = {}) {
   currentUser = user;
   db.featureMigrationStatus = user.featureMigrationStatus || db.featureMigrationStatus;
   applyAppTheme(localStorage.getItem('mack-control-theme') || 'negro');
-  closeModal('modal-login');
   document.getElementById('landing-view').classList.add('hidden');
   document.getElementById('app-view').classList.remove('hidden');
   hideAppLoading();
@@ -906,63 +836,9 @@ async function logout() {
     showToast(`No se pudo cerrar sesión: ${error.message}`, 'alert');
     return;
   }
-  currentUser = null;
   if (signedOutUserId) sessionStorage.removeItem(`mack-control-view:${signedOutUserId}`);
-  currentOrganizationDetailId = null;
-  currentFarmDetailId = null;
-  activeScanActions = [];
-  db = {
-    organizations: [],
-    organizationMembers: [],
-    customRoles: [],
-    farms: [],
-    users: [],
-    farmMemberSheds: [],
-    sheds: [],
-    logs: [],
-    inventoryItems: [],
-    inventoryMovements: [],
-    featureMigrationStatus: {
-      quota: false, geofence: false, inventory: false, reportData: false, flock: false
-    }
-  };
-  document.getElementById('app-view').classList.add('hidden');
-  document.getElementById('landing-view').classList.remove('hidden');
-  currentShedDetailId = null;
-}
-
-async function requestPasswordReset(event) {
-  event?.preventDefault();
-  if (!supabaseClient) {
-    showToast('No se pudo conectar con el servicio de autenticación.', 'alert');
-    return;
-  }
-  const email = document.getElementById('auth-help-email').value.trim().toLowerCase();
-  if (!email) {
-    document.getElementById('auth-help-email').focus();
-    return;
-  }
-  const submit = document.getElementById('auth-help-submit');
-  submit.disabled = true;
-  submit.textContent = 'Enviando…';
-  try {
-    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + window.location.pathname
-    });
-    if (error) {
-      showToast(`No se pudo enviar el enlace: ${error.message}`, 'alert');
-      return;
-    }
-    showToast(authHelpMode === 'activate'
-      ? 'Revisa tu correo y abre el enlace para crear tu contraseña y activar el acceso.'
-      : 'Revisa tu correo y abre el enlace para elegir una contraseña nueva.');
-    hideAuthHelp();
-  } catch (error) {
-    showToast(`No se pudo enviar el enlace: ${error instanceof Error ? error.message : 'Error de conexión.'}`, 'alert');
-  } finally {
-    submit.disabled = !document.getElementById('auth-help-email').validity.valid;
-    submit.textContent = 'Enviar enlace';
-  }
+  currentUser = null;
+  goToLogin();
 }
 
 async function changePassword(e) {
@@ -998,9 +874,7 @@ async function changePassword(e) {
         const { error: signOutError } = await supabaseClient.auth.signOut();
         if (signOutError) console.error('Could not clear the session after workspace loading failed:', signOutError);
         const message = workspaceError instanceof Error ? workspaceError.message : 'No se pudo cargar tu perfil.';
-        closeModal('modal-password-update');
-        openModal('modal-login');
-        setLoginError(`Contraseña guardada correctamente. Para ingresar, revisa el acceso de tu cuenta: ${message}`);
+        goToLogin(`Contraseña guardada correctamente. Para ingresar, revisa el acceso de tu cuenta: ${message}`);
         return;
       }
     }
@@ -1028,18 +902,17 @@ async function restoreAuthSession() {
       return;
     }
     if (passwordSetupPending) {
-      closeModal('modal-login');
       openModal('modal-password-update');
       hideAppLoading();
       return;
     }
+    showAppLoading('Preparando tu espacio…');
     startSession(await loadAuthenticatedWorkspace(data.session.user));
   } catch (workspaceError) {
     const { error: signOutError } = await supabaseClient.auth.signOut();
     if (signOutError) console.error('Could not clear an invalid restored session:', signOutError);
     const message = workspaceError instanceof Error ? workspaceError.message : 'No se pudo restaurar la sesión.';
-    showToast(message, 'alert');
-    hideAppLoading();
+    goToLogin(message);
   }
 }
 
@@ -1133,7 +1006,7 @@ function renderProfileView() {
           <p class="mt-1 text-xs text-blue-300">${escapeHtml(farm?.name || 'Granja')} · ${escapeHtml(getRoleLabel(user.role, user.customRoleId))}</p>
         </div>
       ${canManage ? `<div class="entity-actions flex flex-wrap gap-2">
-          <button type="button" onclick="sendMemberRecovery('${escapeHtml(user.email)}')" class="btn-outline rounded-lg px-3 py-2 text-xs">Enviar recuperación</button>
+          <button type="button" data-email="${escapeHtml(user.email)}" onclick="sendMemberRecovery(this.dataset.email)" class="btn-outline rounded-lg px-3 py-2 text-xs">Enviar recuperación</button>
           <button type="button" onclick="editUserProfile('${escapeHtml(user.id)}', '${escapeHtml(user.farmId)}')" class="btn-secondary rounded-lg px-3 py-2 text-xs">Modificar</button>
           <button type="button" onclick="removeFarmMember('${escapeHtml(user.id)}', '${escapeHtml(user.farmId)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-red-300">Quitar acceso</button>
         </div>` : ''}
@@ -1160,7 +1033,7 @@ function renderProfileView() {
           <p class="mt-1 text-xs text-blue-300">${escapeHtml(organization?.name || 'Avícola')} · Administrador</p>
         </div>
         ${canManage ? `<div class="entity-actions flex flex-wrap gap-2">
-          <button type="button" onclick="sendMemberRecovery('${escapeHtml(member.email)}')" class="btn-outline rounded-lg px-3 py-2 text-xs">Enviar recuperación</button>
+          <button type="button" data-email="${escapeHtml(member.email)}" onclick="sendMemberRecovery(this.dataset.email)" class="btn-outline rounded-lg px-3 py-2 text-xs">Enviar recuperación</button>
           <button type="button" onclick="removeOrganizationMember('${escapeHtml(member.organizationId)}', '${escapeHtml(member.userId)}')" class="btn-outline rounded-lg px-3 py-2 text-xs text-red-300">Quitar acceso</button>
         </div>` : ''}
       </article>`;
@@ -2197,6 +2070,7 @@ function renderFlockDetail(shed) {
   const canManage = isFarmAdmin(currentUser, shed.farmId);
   startButton.classList.toggle('hidden', !cyclesAvailable || !canManage || Boolean(activeCycle));
   closeButton.classList.toggle('hidden', !cyclesAvailable || !canManage || !activeCycle);
+  document.getElementById('shed-cycle-weigh')?.classList.toggle('hidden', !cyclesAvailable || !activeCycle);
 
   if (!cyclesAvailable) {
     summary.textContent = 'El registro de lotes estará disponible al instalar la actualización de ciclos.';
@@ -2216,7 +2090,7 @@ function renderFlockDetail(shed) {
       ${lastCycle ? `
         <p class="mt-2 text-[11px] text-slate-400">Última salida: ${lastCycle.exitedBirds.toLocaleString('es-CO')} aves · ${escapeHtml(lastCycle.name)}</p>
         ${canManage ? `<div class="mt-3 flex flex-wrap gap-2">
-          <button type="button" onclick="downloadFlockExecutiveCsv('${escapeHtml(lastCycle.id)}')" class="btn-outline rounded-xl px-3 py-2 text-xs">Reporte ejecutivo Excel (CSV)</button>
+          <button type="button" onclick="downloadFlockExecutiveExcel('${escapeHtml(lastCycle.id)}')" class="btn-outline rounded-xl px-3 py-2 text-xs">Reporte ejecutivo Excel</button>
           <button type="button" onclick="downloadFlockExecutivePdf('${escapeHtml(lastCycle.id)}')" class="btn-secondary rounded-xl px-3 py-2 text-xs">Reporte ejecutivo PDF</button>
         </div>` : ''}
       ` : ''}`;
@@ -2417,12 +2291,11 @@ async function getFlockExecutiveReport(cycleId) {
     const stageKey = `${stage}|${unit}`;
     feedByStage.set(stageKey, (feedByStage.get(stageKey) || 0) + event.quantity);
   });
-  const kilogramFeed = [...feedByUnit.entries()]
-    .filter(([unit]) => /^(kg|kilogramo|kilogramos)$/i.test(unit));
-  const totalFeedKg = feedByUnit.size === 1 && kilogramFeed.length === 1
-    ? kilogramFeed[0][1]
+  const feedSummaryKg = FarmAnalytics.summarizeFeed(feedEvents);
+  const totalFeedKg = feedEvents.length && !Object.keys(feedSummaryKg.unconverted).length
+    ? feedSummaryKg.kg
     : null;
-  const feedSacks40Kg = totalFeedKg === null ? null : totalFeedKg / 40;
+  const feedSacks40Kg = totalFeedKg === null ? null : totalFeedKg / FarmAnalytics.BAG_KG;
   const feedUnitSummary = [...feedByUnit.entries()]
     .map(([unit, quantity]) => `${formatExecutiveNumber(quantity)} ${unit}`)
     .join(' · ') || null;
@@ -2495,7 +2368,7 @@ function getFlockExecutiveRows(report) {
     ['Aves', 'Viabilidad', `${formatExecutiveNumber(viability)} %`, 'Aves despachadas ÷ aves recibidas'],
     ['Aves', 'Diferencia de inventario', getExecutiveMetric(birdBalance, 'aves'), 'Aves recibidas − mortalidad − descartes − despacho'],
     ['Alimento', 'Consumo registrado', feedUnitSummary || 'No registrado', 'Suma de reportes de alimento; se conservan las unidades de origen'],
-    ['Alimento', 'Consumo en kg', getExecutiveMetric(totalFeedKg, 'kg'), 'Disponible solo cuando todos los consumos están en kg'],
+    ['Alimento', 'Consumo en kg', getExecutiveMetric(totalFeedKg, 'kg'), 'Disponible cuando todas las unidades se pueden convertir a kg (kg, gramos, bultos de 40 kg)'],
     ['Alimento', 'Bultos equivalentes de 40 kg', getExecutiveMetric(feedSacks40Kg, 'bultos'), 'Conversión matemática desde el consumo registrado en kg'],
     ['Alimento', 'Peso promedio final', getExecutiveMetric(averageWeight, 'kg/ave'), 'Dato registrado o calculado con peso total y aves despachadas'],
     ['Alimento', 'Kilos totales despachados', getExecutiveMetric(totalLiveWeight, 'kg'), 'Dato registrado o calculado con peso promedio y aves despachadas'],
@@ -2531,72 +2404,67 @@ function getFlockExecutiveRows(report) {
   return rows;
 }
 
-async function downloadFlockExecutiveCsv(cycleId) {
+const getFlockReportFilename = report => `cierre-lote-${report.cycle.name.replace(/[^a-z0-9-]/gi, '-')}`;
+
+async function downloadFlockExecutiveExcel(cycleId) {
   const report = await getFlockExecutiveReport(cycleId);
   if (!report) return;
-  const csvRows = [
-    ['Bloque', 'Indicador', 'Resultado', 'Fuente / nota'],
-    ...getFlockExecutiveRows(report)
-  ];
-  const csv = `\uFEFF${csvRows.map(row => row.map(csvCell).join(';')).join('\r\n')}`;
-  const filename = `cierre-lote-${report.cycle.name.replace(/[^a-z0-9-]/gi, '-')}.csv`;
-  downloadBlob(csv, filename, 'text/csv;charset=utf-8');
-  showToast('Reporte ejecutivo descargado en CSV compatible con Excel.');
+  try {
+    await MackReports.excel({
+      filename: `${getFlockReportFilename(report)}.xlsx`,
+      sheets: [{
+        name: 'Cierre de lote',
+        columns: [{ header: 'Bloque', width: 20 }, { header: 'Indicador', width: 40 },
+          { header: 'Resultado', width: 34, wrap: true }, { header: 'Fuente / nota', width: 70, wrap: true }],
+        rows: getFlockExecutiveRows(report)
+      }]
+    });
+    showToast('Reporte ejecutivo descargado en Excel.');
+  } catch (error) {
+    showToast(error.message, 'alert');
+  }
 }
 
 async function downloadFlockExecutivePdf(cycleId) {
   const report = await getFlockExecutiveReport(cycleId);
   if (!report) return;
-  if (!window.jspdf?.jsPDF) {
-    showToast('No se pudo cargar el generador de PDF.', 'alert');
-    return;
-  }
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
   const rows = getFlockExecutiveRows(report);
-  pdf.setFillColor(11, 14, 20);
-  pdf.rect(0, 0, 210, 297, 'F');
-  pdf.setTextColor(255, 255, 255);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(15);
-  pdf.text('REPORTE EJECUTIVO · CIERRE DE LOTE', 14, 18);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(9);
-  pdf.setTextColor(203, 213, 225);
-  pdf.text(`${report.organizationName} · ${report.farm.name} · ${report.shed.name}`, 14, 25);
-  pdf.text(`Lote ${report.cycle.name} · generado ${new Date().toLocaleDateString('es-CO')}`, 14, 31);
-  let y = 41;
-  let lastSection = '';
-  rows.forEach(([section, label, value, note]) => {
-    if (section !== lastSection) {
-      if (y > 270) {
-        pdf.addPage();
-        pdf.setFillColor(11, 14, 20);
-        pdf.rect(0, 0, 210, 297, 'F');
-        y = 18;
-      }
-      pdf.setTextColor(250, 204, 21);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(10);
-      pdf.text(section.toUpperCase(), 14, y);
-      y += 6;
-      lastSection = section;
-    }
-    pdf.setTextColor(255, 255, 255);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
-    const content = pdf.splitTextToSize(`${label}: ${value} · ${note}`, 180);
-    if (y + content.length * 4 > 283) {
-      pdf.addPage();
-      pdf.setFillColor(11, 14, 20);
-      pdf.rect(0, 0, 210, 297, 'F');
-      y = 18;
-    }
-    pdf.text(content, 14, y);
-    y += content.length * 4 + 2;
-  });
-  pdf.save(`cierre-lote-${report.cycle.name.replace(/[^a-z0-9-]/gi, '-')}.pdf`);
-  showToast('Reporte ejecutivo descargado en PDF.');
+  const sections = [...new Set(rows.map(row => row[0]))];
+  const value = (number, unit) => number === null || number === undefined ? '—' : `${formatExecutiveNumber(number)}${unit ? ` ${unit}` : ''}`;
+  try {
+    await MackReports.pdf({
+      title: 'Reporte ejecutivo · cierre de lote',
+      filename: `${getFlockReportFilename(report)}.pdf`,
+      info: [
+        {
+          headers: ['Avícola / empresa', 'Granja', 'Galpón', 'Lote'],
+          values: [report.organizationName, report.farm.name, report.shed.name, report.cycle.name],
+          widths: [22, 18, 28, 32]
+        },
+        {
+          headers: ['Inicio', 'Cierre / salida', 'Fecha de generación', 'ID de usuario'],
+          values: [formatReportTime(report.cycle.startedAt),
+            report.cycle.closedAt ? formatReportTime(report.cycle.closedAt) : 'Lote activo',
+            formatReportTime(new Date().toISOString()), String(currentUser.id).slice(0, 8).toUpperCase()],
+          widths: [22, 18, 28, 32]
+        },
+        {
+          headers: ['Aves recibidas', 'Mortalidad', 'Viabilidad', 'Alimento', 'Peso promedio', 'FCR', 'IEP'],
+          values: [value(report.cycle.initialBirds), value(report.mortalityRate, '%'), value(report.viability, '%'),
+            value(report.totalFeedKg, 'kg'), value(report.averageWeight, 'kg'), value(report.fcr), value(report.iep)]
+        }
+      ],
+      tables: sections.map(section => ({
+        title: section,
+        columns: ['Indicador', 'Resultado', 'Fuente / nota'],
+        rows: rows.filter(row => row[0] === section).map(row => row.slice(1)),
+        columnStyles: { 0: { cellWidth: 75 }, 1: { cellWidth: 65, fontStyle: 'bold' } }
+      }))
+    });
+    showToast('Reporte ejecutivo descargado en PDF.');
+  } catch (error) {
+    showToast(error.message, 'alert');
+  }
 }
 
 async function triggerScanAction(idx) {
@@ -3221,13 +3089,6 @@ async function loadFarmInventory(farmId, { refreshShedDetail = false } = {}) {
     description: item.description || '',
     supplier: item.supplier || ''
   }));
-  const movementLabels = {
-    ENTRADA_BODEGA: 'Entrada a bodega',
-    TRASLADO_GALPON: 'Traslado a galpón',
-    CONSUMO_GALPON: 'Consumo en galpón',
-    PERDIDA_DANO: 'Pérdida o daño',
-    DEVOLUCION_LONAS: 'Devolución de lonas'
-  };
   db.inventoryMovements = (movements || []).map(movement => {
     const item = itemMap.get(movement.item_id);
     const shed = db.sheds.find(candidate => candidate.id === movement.shed_id);
@@ -3240,7 +3101,7 @@ async function loadFarmInventory(farmId, { refreshShedDetail = false } = {}) {
       shedId: movement.shed_id,
       shedName: shed?.name || '',
       type: movement.movement_type,
-      label: movementLabels[movement.movement_type] || movement.movement_type,
+      label: MOVEMENT_LABELS[movement.movement_type] || movement.movement_type,
       quantity: movement.quantity,
       notes: movement.notes,
       createdAt: movement.created_at
@@ -3275,7 +3136,7 @@ function renderInventoryData(farmId) {
           ${item.supplier ? `<p class="mt-1 text-[11px] text-slate-500">Proveedor: ${escapeHtml(item.supplier)}</p>` : ''}
         </div>
         <div class="flex items-center gap-2">
-          <strong class="${item.stock <= item.minimum ? 'text-amber-300' : 'text-emerald-300'}">${item.stock} ${escapeHtml(item.unit)}</strong>
+          <strong class="${item.stock <= item.minimum ? 'text-amber-300' : 'text-emerald-300'}">${item.stock} ${escapeHtml(item.unit)}${item.category === 'ALIMENTO' && FarmAnalytics.unitKgFactor(item.unit) !== null && FarmAnalytics.unitKgFactor(item.unit) !== FarmAnalytics.BAG_KG ? `<span class="block text-right text-[10px] font-medium text-slate-400">≈ ${formatNumber(item.stock * FarmAnalytics.unitKgFactor(item.unit) / FarmAnalytics.BAG_KG, 1)} bultos</span>` : ''}</strong>
           ${canManage ? `<button type="button" onclick="openEditInventoryItem('${escapeHtml(item.id)}')" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px]">Editar</button>` : ''}
         </div>
       </article>`).join('')
@@ -3287,6 +3148,7 @@ function renderInventoryData(farmId) {
   ).join('');
   document.getElementById('inventory-movement-form').classList.toggle('hidden',
     !canManageFarmInventory(farmId) || !items.length);
+  InventoryTools.syncToolbar(farmId);
 
   const movements = db.inventoryMovements.filter(item => item.farmId === farmId);
   document.getElementById('inventory-movements-list').innerHTML = movements.length
@@ -3445,6 +3307,31 @@ async function createInventoryItem(event) {
     unit: document.getElementById('inventory-item-unit').value.trim(),
     stock_minimo: Number(document.getElementById('inventory-item-minimum').value)
   };
+  const isFeed = category === 'ALIMENTO';
+  const bags = isFeed ? Number(document.getElementById('inventory-item-bags').value) : 0;
+  if (isFeed && FarmAnalytics.unitKgFactor(itemPayload.unit) === null) {
+    showToast('El alimento se registra en kg o bultos.', 'alert');
+    return;
+  }
+  if (isFeed && !(bags >= 0 && document.getElementById('inventory-item-bags').value !== '')) {
+    showToast('Digita cuántos bultos de 40 kg ingresan (0 si todavía no llegan).', 'alert');
+    return;
+  }
+  const duplicate = InventoryTools.findMatch({ ...itemPayload, barcode, supplier },
+    db.inventoryItems.filter(item => item.farmId === farmId));
+  if (duplicate) {
+    const select = document.getElementById('inventory-movement-item');
+    select.value = duplicate.id;
+    select.dispatchEvent(new Event('change'));
+    if (bags > 0) {
+      const bagInput = document.getElementById('inventory-movement-bags');
+      bagInput.value = String(bags);
+      bagInput.dispatchEvent(new Event('input'));
+    }
+    document.getElementById('inventory-movement-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast(`"${duplicate.name}" ya existe. Para no duplicarlo, registra la entrada aquí.`, 'alert');
+    return;
+  }
   if (db.featureMigrationStatus.flock) {
     itemPayload.barcode = barcode || null;
     itemPayload.description = description;
@@ -3459,10 +3346,25 @@ async function createInventoryItem(event) {
     showToast(`No se pudo crear el insumo: ${error.message}`, 'alert');
     return;
   }
+  let stockError = null;
+  if (bags > 0) {
+    ({ error: stockError } = await supabaseClient.from('farm_inventory_movements').insert({
+      client_uuid: createClientUuid(),
+      farm_id: farmId,
+      item_id: data.id,
+      shed_id: null,
+      movement_type: 'ENTRADA_BODEGA',
+      quantity: Math.round(bags * FarmAnalytics.BAG_KG / FarmAnalytics.unitKgFactor(data.unit) * 100) / 100,
+      notes: `Bultos: ${bags}`,
+      registered_by: currentUser.id
+    }));
+  }
   document.getElementById('inventory-item-form').reset();
   document.getElementById('inventory-item-unit').value = 'unidades';
   await loadFarmInventory(farmId);
-  showToast(`Insumo "${data.name}" creado. Registra una entrada para cargar el stock inicial.`);
+  if (stockError) showToast(`Insumo creado, pero no se guardó la entrada: ${stockError.message}`, 'alert');
+  else if (bags > 0) showToast(`Insumo "${data.name}" creado con ${bags} bultos en bodega.`);
+  else showToast(`Insumo "${data.name}" creado. Registra una entrada para cargar el stock inicial.`);
 }
 
 async function registerInventoryMovement(event) {
@@ -3477,14 +3379,31 @@ async function registerInventoryMovement(event) {
     showToast('Desde la bodega solo se pueden agregar existencias. Registra el consumo desde el galpón o el lector QR.', 'alert');
     return;
   }
+  const itemId = document.getElementById('inventory-movement-item').value;
+  const item = db.inventoryItems.find(candidate => candidate.id === itemId);
+  const quantity = Number(document.getElementById('inventory-movement-quantity').value);
+  let notes = document.getElementById('inventory-movement-notes').value.trim();
+  if (item?.category === 'ALIMENTO' && FarmAnalytics.unitKgFactor(item.unit) !== null) {
+    const bags = Number(document.getElementById('inventory-movement-bags').value);
+    if (!(bags > 0)) {
+      showToast('Digita cuántos bultos o lonas de 40 kg estás ingresando.', 'alert');
+      return;
+    }
+    const quantityKg = quantity * FarmAnalytics.unitKgFactor(item.unit);
+    if (Math.abs(quantityKg - bags * FarmAnalytics.BAG_KG) > FarmAnalytics.BAG_KG) {
+      showToast(`${bags} bultos equivalen a ${bags * FarmAnalytics.BAG_KG} kg. Revisa la cantidad.`, 'alert');
+      return;
+    }
+    notes = [`Bultos: ${bags}`, notes].filter(Boolean).join(' · ').slice(0, 500);
+  }
   const { error } = await supabaseClient.from('farm_inventory_movements').insert({
     client_uuid: createClientUuid(),
     farm_id: farmId,
-    item_id: document.getElementById('inventory-movement-item').value,
+    item_id: itemId,
     shed_id: null,
     movement_type: type,
-    quantity: Number(document.getElementById('inventory-movement-quantity').value),
-    notes: document.getElementById('inventory-movement-notes').value.trim(),
+    quantity,
+    notes,
     registered_by: currentUser.id
   });
   if (error) {
@@ -3870,9 +3789,6 @@ async function downloadShedPDF(shedId) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.text('ESTE GALPÓN ESTÁ SIENDO MONITOREADO', 105, 260, { align: 'center' });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text(`Código de galpón: ${shed.qrToken}`, 105, 275, { align: 'center' });
   doc.save(`Mack-Control-Agro-${shed.name.replace(/[^a-z0-9-]/gi, '-')}.pdf`);
   showToast('Cartel QR descargado en PDF');
   closeModal('modal-qr-preview');
@@ -4093,6 +4009,7 @@ async function loadMetrics() {
     metricsInventoryRows = [];
     metricsFlockRows = [];
     metricsLowStockCount = null;
+    metricsContext = null;
     renderMetrics();
     status.textContent = 'No hay granjas activas dentro de este filtro.';
     return;
@@ -4167,7 +4084,7 @@ async function loadMetrics() {
       let itemNames = new Map();
       if (itemIds.length) {
         const { data: items, error: itemsError } = await supabaseClient.from('farm_inventory_items')
-          .select('id, name, unit').in('id', itemIds);
+          .select('id, name, unit, category').in('id', itemIds);
         if (itemsError) inventoryNotice = `No se pudieron consultar los nombres de insumos: ${itemsError.message}`;
         else itemNames = new Map((items || []).map(item => [item.id, item]));
       }
@@ -4175,6 +4092,7 @@ async function loadMetrics() {
         ...movement,
         itemName: itemNames.get(movement.item_id)?.name || 'Insumo',
         unit: itemNames.get(movement.item_id)?.unit || '',
+        category: itemNames.get(movement.item_id)?.category || '',
         farmName: db.farms.find(farm => farm.id === movement.farm_id)?.name || 'Granja',
         organizationName: db.organizations.find(organization =>
           organization.id === db.farms.find(farm => farm.id === movement.farm_id)?.organizationId
@@ -4187,6 +4105,7 @@ async function loadMetrics() {
   }
 
   metricsLowStockCount = null;
+  let trackedItemCount = null;
   if (currentUser.featureMigrationStatus?.inventory) {
     const { data: stockRows, error: stockError } = await supabaseClient.from('farm_inventory_items')
       .select('id, stock_actual, stock_minimo')
@@ -4197,6 +4116,7 @@ async function loadMetrics() {
       inventoryNotice = [inventoryNotice, `No se pudo revisar el stock mínimo: ${stockError.message}`]
         .filter(Boolean).join(' · ');
     } else {
+      trackedItemCount = (stockRows || []).length;
       metricsLowStockCount = (stockRows || []).filter(item =>
         Number(item.stock_actual) <= Number(item.stock_minimo)
       ).length;
@@ -4249,6 +4169,7 @@ async function loadMetrics() {
     flockNotice = 'Aplica la migración de ciclos para mostrar cantidades de alimento, mortalidad y lotes.';
   }
   if (requestId !== metricsRequestSequence) return;
+  metricsContext = { requestId, farmIds, shedId: selectedShedId, start, end, trackedItemCount };
   renderMetrics();
   status.textContent = `${metricsRows.length} reportes · ${metricsInventoryRows.length} movimientos de insumos · ${metricsFlockRows.length} eventos de lote${metricsRows.length === 5000 ? ' · límite de 5.000 registros' : ''}${inventoryNotice ? ` · ${inventoryNotice}` : ''}${flockNotice ? ` · ${flockNotice}` : ''}`;
 }
@@ -4304,29 +4225,6 @@ function renderMetrics() {
   const hasData = count + metricsInventoryRows.length + metricsFlockRows.length > 0 ||
     (metricsLowStockCount !== null && metricsLowStockCount > 0);
   const alerts = metricsRows.filter(row => row.type === 'Novedad').length;
-  const mortalityBirds = metricsFlockRows
-    .filter(row => row.event_type === 'MORTALITY')
-    .reduce((total, row) => total + row.quantity, 0);
-  const feedTotals = new Map();
-  metricsFlockRows.filter(row => row.event_type === 'FEED').forEach(row => {
-    feedTotals.set(row.unit, (feedTotals.get(row.unit) || 0) + row.quantity);
-  });
-  const feedSummary = [...feedTotals.entries()]
-    .map(([unit, quantity]) => `${quantity.toLocaleString('es-CO')} ${unit}`)
-    .join(' · ') || 'Sin registros';
-  const cards = [
-    ['Reportes', count],
-    ['Novedades', alerts],
-    ['Aves muertas registradas', mortalityBirds],
-    ['Alimento registrado', feedSummary],
-    ['Movimientos de insumos', metricsInventoryRows.length],
-    ['Eventos de lote', metricsFlockRows.length]
-  ];
-  document.getElementById('metrics-summary').innerHTML = cards.map(([label, value]) => `
-    <article class="rounded-2xl glass-panel border border-white/10 p-4">
-      <p class="text-xs text-slate-400">${escapeHtml(label)}</p><p class="mt-1 break-words font-display text-xl font-bold leading-tight text-white">${escapeHtml(String(value))}</p>
-    </article>
-  `).join('');
   const overallStatus = document.getElementById('metrics-overall-status');
   if (overallStatus) {
     overallStatus.classList.remove('border-amber-400/40', 'border-ducati/40', 'border-emerald-500/30');
@@ -4340,46 +4238,13 @@ function renderMetrics() {
         alerts ? `${alerts} ${alerts === 1 ? 'novedad' : 'novedades'} para revisar` : '',
         metricsLowStockCount > 0 ? `${metricsLowStockCount} insumos en el mínimo` : ''
       ].filter(Boolean).join(' · ');
-      overallStatus.textContent = `Estado del período: Atención · ${causes}. Se basa en reportes y existencias registradas, no evalúa la salud de las aves.`;
+      overallStatus.textContent = `Estado del período: Atención · ${causes}. Basado en los reportes y existencias registradas.`;
     } else {
       overallStatus.classList.add('border-emerald-500/30', 'text-emerald-200');
-      overallStatus.textContent = 'Estado del período: En orden según los reportes y las existencias registradas; no es una evaluación de salud de las aves.';
+      overallStatus.textContent = 'Estado del período: En orden según los reportes y las existencias registradas.';
     }
   }
-  const feedGuidance = document.getElementById('metrics-feed-guidance');
-  if (feedGuidance) {
-    feedGuidance.textContent = feedTotals.size
-      ? 'Las cantidades de alimento se agrupan por unidad. La comparación de ritmo Ross 308 requiere una tabla verificada para la edad y el tipo de lote, y siempre será orientativa.'
-      : 'El consumo se muestra según lo registrado. La comparación con una tabla de crianza debe tomarse como orientación, no como diagnóstico.';
-  }
-  const dailyCounts = new Map();
-  metricsRows.forEach(row => {
-    const day = row.createdAt.slice(0, 10);
-    dailyCounts.set(day, (dailyCounts.get(day) || 0) + 1);
-  });
-  const daily = [...dailyCounts.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-10);
-  const maxDaily = Math.max(1, ...daily.map(([, value]) => value));
-  document.getElementById('metrics-daily-chart').innerHTML = daily.length
-    ? daily.map(([day, value]) => `<div class="grid grid-cols-[75px_1fr_30px] items-center gap-2 text-[11px]">
-        <span class="text-slate-400">${escapeHtml(day.slice(5))}</span>
-        <span class="h-2.5 rounded-full bg-white/5"><span class="block h-full rounded-full bg-blue-500" style="width:${Math.max(3, value / maxDaily * 100)}%"></span></span>
-        <strong class="text-right text-white">${value}</strong>
-      </div>`).join('')
-    : '<p class="text-xs text-slate-400">Sin reportes para mostrar.</p>';
-  const typeCounts = new Map();
-  metricsRows.forEach(row => {
-    const label = row.action.split(':')[0].trim();
-    typeCounts.set(label, (typeCounts.get(label) || 0) + 1);
-  });
-  const types = [...typeCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const maxType = Math.max(1, ...types.map(([, value]) => value));
-  document.getElementById('metrics-type-chart').innerHTML = types.length
-    ? types.map(([label, value]) => `<div class="grid grid-cols-[minmax(0,1fr)_30px] items-center gap-2 text-[11px]">
-        <span class="truncate text-slate-300">${escapeHtml(label)}</span>
-        <strong class="text-right text-white">${value}</strong>
-        <span class="col-span-2 h-2 rounded-full bg-white/5"><span class="block h-full rounded-full bg-ducati" style="width:${Math.max(3, value / maxType * 100)}%"></span></span>
-      </div>`).join('')
-    : '<p class="text-xs text-slate-400">Sin reportes para mostrar.</p>';
+  MackDashboard.render();
   document.getElementById('metrics-report-list').innerHTML = metricsRows.slice(0, 100).map(row => `
     <article class="rounded-xl border border-white/10 bg-white/5 p-3">
       <div class="flex flex-wrap justify-between gap-2">
@@ -4392,136 +4257,274 @@ function renderMetrics() {
   `).join('') || '<p class="text-xs text-slate-400">No hay reportes para los filtros seleccionados.</p>';
 }
 
-function csvCell(value) {
-  let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
+const MOVEMENT_LABELS = {
+  ENTRADA_BODEGA: 'Entrada a bodega',
+  TRASLADO_GALPON: 'Traslado a galpón',
+  CONSUMO_GALPON: 'Consumo en galpón',
+  PERDIDA_DANO: 'Pérdida o daño',
+  DEVOLUCION_LONAS: 'Devolución de lonas'
+};
+const FLOCK_EVENT_LABELS = { FEED: 'Alimento', MORTALITY: 'Mortalidad', EXIT: 'Salida de aves', DISCARD: 'Descarte' };
+const REPORT_CATEGORY_TITLES = {
+  all: 'Reporte general de operación',
+  bitacora: 'Reporte de bitácora',
+  mortalidad: 'Reporte de mortalidad',
+  alimento: 'Reporte de alimento',
+  inventario: 'Reporte de inventario',
+  ciclos: 'Reporte de ciclos de producción'
+};
+
+const isMortalityReport = row => row.operationalData?.type === 'mortality' ||
+  (!row.operationalData?.type && /mortalidad/i.test(row.action));
+const formatNumber = (value, decimals = 2) => Number(value || 0).toLocaleString('es-CO', { maximumFractionDigits: decimals });
+const toBags = (quantity, unit) => {
+  const factor = FarmAnalytics.unitKgFactor(unit);
+  return factor === null ? '' : FarmAnalytics.round(quantity * factor / FarmAnalytics.BAG_KG, 2);
+};
+// Excel guarda fechas sin zona horaria; se compensa para mostrar la hora local.
+const toExcelDate = value => new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60000);
+
+function getMetricsCategory() {
+  return document.getElementById('metrics-report-category')?.value || 'all';
+}
+
+function getMetricsSelection(category) {
+  const reports = category === 'all' || category === 'bitacora' ? metricsRows
+    : category === 'mortalidad' ? metricsRows.filter(isMortalityReport) : [];
+  const movements = category === 'all' || category === 'inventario' ? metricsInventoryRows
+    : category === 'alimento' ? metricsInventoryRows.filter(row => row.movement_type === 'CONSUMO_GALPON') : [];
+  const events = category === 'ciclos' ? metricsFlockRows
+    : category === 'all' ? metricsFlockRows.filter(row => row.event_type === 'EXIT') : [];
+  return { reports, movements, events };
 }
 
 function getMetricsExportRows() {
-  const category = document.getElementById('metrics-report-category')?.value || 'all';
-  const rows = [];
-  const addReport = row => rows.push([
-    'Bitácora',
-    row.organizationName,
-    row.farmName,
-    row.shedName,
-    row.action,
-    row.operationalData?.quantity ?? '',
-    row.operationalData?.type === 'mortality' ? 'aves' : '',
-    row.notes,
-    `${row.reporter} (${row.role})`,
-    formatReportTime(row.createdAt)
-  ]);
-  const addMovement = row => rows.push([
-    row.movement_type === 'CONSUMO_GALPON' ? 'Consumo' : 'Inventario',
-    row.organizationName,
-    row.farmName,
-    row.shedName,
-    `${row.itemName} · ${row.movement_type}`,
-    row.quantity,
-    row.unit,
-    row.notes,
-    '',
-    formatReportTime(row.created_at)
-  ]);
-  const addFlockEvent = row => rows.push([
-    'Ciclo',
-    row.organizationName,
-    row.farmName,
-    row.shedName,
-    `${row.cycleName} · ${row.event_type}`,
-    row.quantity,
-    row.unit,
-    row.breedCode,
-    '',
-    formatReportTime(row.occurred_at)
-  ]);
-
-  if (category === 'all' || category === 'bitacora') {
-    metricsRows.forEach(addReport);
-  }
-  if (category === 'mortalidad') {
-    metricsRows.filter(row => row.operationalData?.type === 'mortality' ||
-      (!row.operationalData?.type && /mortalidad/i.test(row.action)))
-      .forEach(addReport);
-  }
-  if (category === 'alimento') {
-    metricsInventoryRows.filter(row => row.movement_type === 'CONSUMO_GALPON')
-      .forEach(addMovement);
-  }
-  if (category === 'all' || category === 'inventario') {
-    metricsInventoryRows.forEach(addMovement);
-  }
-  if (category === 'all') {
-    metricsFlockRows.filter(row => row.event_type === 'EXIT').forEach(addFlockEvent);
-  }
-  if (category === 'ciclos') {
-    metricsFlockRows.forEach(addFlockEvent);
-  }
+  const category = getMetricsCategory();
+  const { reports, movements, events } = getMetricsSelection(category);
+  const rows = [
+    ...reports.map(row => [
+      'Bitácora', row.organizationName, row.farmName, row.shedName, row.action,
+      row.operationalData?.quantity !== undefined ? Number(row.operationalData.quantity) : null,
+      row.operationalData?.type === 'mortality' ? 'aves' : '', row.notes || '',
+      `${row.reporter} (${row.role})`, toExcelDate(row.createdAt)
+    ]),
+    ...movements.map(row => [
+      row.movement_type === 'CONSUMO_GALPON' ? 'Consumo' : 'Inventario', row.organizationName, row.farmName, row.shedName,
+      `${row.itemName} · ${MOVEMENT_LABELS[row.movement_type] || row.movement_type}`,
+      Number(row.quantity), row.unit, row.notes || '', '', toExcelDate(row.created_at)
+    ]),
+    ...events.map(row => [
+      'Ciclo', row.organizationName, row.farmName, row.shedName,
+      `${row.cycleName} · ${FLOCK_EVENT_LABELS[row.event_type] || row.event_type}`,
+      row.quantity, row.unit, row.breedCode || '', '', toExcelDate(row.occurred_at)
+    ])
+  ];
   return { category, rows };
 }
 
-function downloadMetricsCsv() {
-  const { category, rows } = getMetricsExportRows();
-  if (!rows.length) {
-    showToast('No hay datos para exportar con estos filtros.', 'alert');
-    return;
-  }
-  const csvRows = [
-    ['Tipo', 'Avícola', 'Granja', 'Galpón', 'Acción / Movimiento', 'Cantidad', 'Unidad', 'Observaciones', 'Usuario', 'Fecha y hora'],
-    ...rows
-  ];
-  const csv = `\uFEFF${csvRows.map(row => row.map(csvCell).join(';')).join('\r\n')}`;
-  const month = document.getElementById('metrics-month').value || 'periodo';
-  downloadBlob(csv, `mack-control-${category}-${month}.csv`, 'text/csv;charset=utf-8');
+function getMetricsPeriod() {
+  const value = document.getElementById('metrics-month').value;
+  const now = new Date();
+  const [year, month] = value ? value.split('-').map(Number) : [now.getFullYear(), now.getMonth() + 1];
+  const start = new Date(year, month - 1, 1);
+  const lastDay = new Date(year, month, 0);
+  const end = lastDay > now && start <= now ? now : lastDay;
+  return { value: value || `${year}-${String(month).padStart(2, '0')}`, start, end };
 }
 
-function downloadMetricsPdf() {
-  const { category, rows } = getMetricsExportRows();
-  if (!rows.length) {
-    showToast('No hay datos para exportar con estos filtros.', 'alert');
-    return;
-  }
-  if (!window.jspdf?.jsPDF) {
-    showToast('No se pudo cargar el generador de PDF.', 'alert');
-    return;
-  }
-  const { jsPDF } = window.jspdf;
-  const documentPdf = new jsPDF({ unit: 'mm', format: 'a4' });
-  const month = document.getElementById('metrics-month').value || '';
-  let y = 18;
-  documentPdf.setFont('helvetica', 'bold');
-  documentPdf.setFontSize(16);
-  documentPdf.text(`MACK CONTROL AGRO · ${category}`, 14, y);
-  y += 8;
-  documentPdf.setFont('helvetica', 'normal');
-  documentPdf.setFontSize(10);
-  documentPdf.text(`Período: ${month} · Registros: ${rows.length}`, 14, y);
-  y += 8;
-  const lines = rows.map(row =>
-    `${row[9]} | ${row[1]} / ${row[2]} / ${row[3]} | ${row[4]} | ${row[5]} ${row[6]} | ${row[7] || 'Sin detalle'}`
-  );
-  documentPdf.setFontSize(8);
-  lines.forEach(line => {
-    const wrapped = documentPdf.splitTextToSize(line, 180);
-    if (y + wrapped.length * 4 > 280) {
-      documentPdf.addPage();
-      y = 18;
+function getMetricsHeaderBlock() {
+  const selectedText = id => {
+    const select = document.getElementById(id);
+    return select && select.value !== 'all' ? select.options[select.selectedIndex]?.text : '';
+  };
+  const farm = db.farms.find(item => item.id === document.getElementById('metrics-farm').value);
+  const organizationName = selectedText('metrics-organization') || farm?.organizationName ||
+    [...new Set(metricsRows.map(row => row.organizationName))].join(', ') || 'Todas las avícolas';
+  return {
+    headers: ['Avícola / empresa', 'Granja', 'Galpón / municipio', 'Generado por'],
+    values: [
+      organizationName,
+      farm?.name || 'Todas las granjas autorizadas',
+      [selectedText('metrics-shed') || 'Todos los galpones', farm?.city].filter(Boolean).join(' · '),
+      `${currentUser.name} · ${getRoleLabel(currentUser.role)}`
+    ],
+    widths: [22, 18, 28, 32]
+  };
+}
+
+function getMetricsPdfModel(category) {
+  const { reports, movements, events } = getMetricsSelection(category);
+  const distinct = (list, key) => new Set(list.map(key).filter(Boolean)).size;
+  const day = value => new Date(value).toLocaleDateString('en-CA');
+  const sum = (list, key) => list.reduce((total, row) => total + (Number(key(row)) || 0), 0);
+  const when = value => formatReportTime(value);
+  const feed = list => FarmAnalytics.summarizeFeed(list.filter(row => row.event_type === 'FEED'));
+  const flockDead = sum(metricsFlockRows.filter(row => row.event_type === 'MORTALITY'), row => row.quantity);
+  let kpis;
+  const tables = [];
+
+  if (category === 'mortalidad') {
+    const dead = sum(reports, row => row.operationalData?.quantity);
+    const perDay = new Map();
+    reports.forEach(row => perDay.set(day(row.createdAt), (perDay.get(day(row.createdAt)) || 0) + (Number(row.operationalData?.quantity) || 0)));
+    kpis = [['Registros', reports.length], ['Aves muertas', formatNumber(dead)],
+      ['Promedio por día con registro', formatNumber(perDay.size ? dead / perDay.size : 0, 1)],
+      ['Máximo en un día', formatNumber(Math.max(0, ...perDay.values()))], ['Galpones afectados', distinct(reports, row => row.shedId)],
+      ['Días con mortalidad', perDay.size], ['Novedades del periodo', metricsRows.filter(row => row.type === 'Novedad').length]];
+    tables.push({
+      columns: ['Fecha y hora', 'Granja', 'Galpón', 'Aves', 'Responsable', 'Observaciones'],
+      rows: reports.map(row => [when(row.createdAt), row.farmName, row.shedName, row.operationalData?.quantity ?? '—',
+        `${row.reporter} (${row.role})`, row.notes || '—']),
+      columnStyles: { 0: { cellWidth: 30 }, 3: { cellWidth: 16, halign: 'right' }, 5: { cellWidth: 100 } }
+    });
+  } else if (category === 'alimento') {
+    const summary = FarmAnalytics.summarizeFeed(movements);
+    const days = new Set(movements.map(row => day(row.created_at))).size;
+    kpis = [['Registros', movements.length], ['Consumo (kg)', formatNumber(summary.kg)],
+      ['Bultos de 40 kg', formatNumber(summary.bags, 1)], ['Promedio kg por día', formatNumber(days ? summary.kg / days : 0, 1)],
+      ['Galpones', distinct(movements, row => row.shed_id)], ['Productos', distinct(movements, row => row.item_id)], ['Días con consumo', days]];
+    tables.push({
+      columns: ['Fecha y hora', 'Granja', 'Galpón', 'Insumo', 'Cantidad', 'Unidad', 'Bultos 40 kg', 'Observaciones'],
+      rows: movements.map(row => [when(row.created_at), row.farmName, row.shedName, row.itemName,
+        formatNumber(row.quantity), row.unit, toBags(row.quantity, row.unit), row.notes || '—']),
+      columnStyles: { 0: { cellWidth: 30 }, 4: { halign: 'right' }, 6: { halign: 'right' }, 7: { cellWidth: 75 } }
+    });
+  } else if (category === 'inventario') {
+    const count = type => movements.filter(row => row.movement_type === type).length;
+    kpis = [['Movimientos', movements.length], ['Entradas', count('ENTRADA_BODEGA')], ['Consumos', count('CONSUMO_GALPON')],
+      ['Traslados', count('TRASLADO_GALPON')], ['Pérdidas o daños', count('PERDIDA_DANO')],
+      ['Devoluciones de lonas', count('DEVOLUCION_LONAS')], ['Productos', distinct(movements, row => row.item_id)]];
+    tables.push({
+      columns: ['Fecha y hora', 'Granja', 'Ubicación', 'Insumo', 'Movimiento', 'Cantidad', 'Unidad', 'Observaciones'],
+      rows: movements.map(row => [when(row.created_at), row.farmName, row.shedName, row.itemName,
+        MOVEMENT_LABELS[row.movement_type] || row.movement_type, formatNumber(row.quantity), row.unit, row.notes || '—']),
+      columnStyles: { 0: { cellWidth: 30 }, 5: { halign: 'right' }, 7: { cellWidth: 70 } }
+    });
+  } else if (category === 'ciclos') {
+    const summary = feed(events);
+    const total = type => sum(events.filter(row => row.event_type === type), row => row.quantity);
+    kpis = [['Eventos', events.length], ['Lotes', distinct(events, row => row.cycle_id)], ['Alimento (kg)', formatNumber(summary.kg)],
+      ['Aves muertas', formatNumber(total('MORTALITY'))], ['Descartes', formatNumber(total('DISCARD'))],
+      ['Aves despachadas', formatNumber(total('EXIT'))], ['Galpones', distinct(events, row => row.shed_id)]];
+    tables.push({
+      columns: ['Fecha y hora', 'Granja', 'Galpón', 'Lote', 'Línea genética', 'Evento', 'Cantidad', 'Unidad'],
+      rows: events.map(row => [when(row.occurred_at), row.farmName, row.shedName, row.cycleName,
+        { ROSS_308: 'Ross 308', COBB_500: 'Cobb 500' }[row.breedCode] || 'Otra',
+        FLOCK_EVENT_LABELS[row.event_type] || row.event_type, formatNumber(row.quantity), row.unit]),
+      columnStyles: { 6: { halign: 'right' } }
+    });
+  } else if (category === 'bitacora') {
+    const novelties = reports.filter(row => row.type === 'Novedad').length;
+    const days = new Set(reports.map(row => day(row.createdAt))).size;
+    kpis = [['Registros', reports.length], ['Novedades', novelties], ['Operativos', reports.length - novelties],
+      ['Galpones con actividad', distinct(reports, row => row.shedId)], ['Días con registros', days],
+      ['Promedio por día', formatNumber(days ? reports.length / days : 0, 1)], ['Personas que reportaron', distinct(reports, row => row.reporter)]];
+    tables.push({
+      columns: ['Fecha y hora', 'Granja', 'Galpón', 'Acción', 'Tipo', 'Responsable', 'Observaciones'],
+      rows: reports.map(row => [when(row.createdAt), row.farmName, row.shedName, row.action, row.type,
+        `${row.reporter} (${row.role})`, row.notes || '—']),
+      columnStyles: { 0: { cellWidth: 30 }, 6: { cellWidth: 80 } }
+    });
+  } else {
+    const summary = feed(metricsFlockRows);
+    kpis = [['Reportes', metricsRows.length], ['Novedades', metricsRows.filter(row => row.type === 'Novedad').length],
+      ['Aves muertas', formatNumber(flockDead)], ['Alimento (kg)', formatNumber(summary.kg)], ['Bultos de 40 kg', formatNumber(summary.bags, 1)],
+      ['Movimientos de insumos', metricsInventoryRows.length], ['Eventos de lote', metricsFlockRows.length]];
+    tables.push({
+      title: 'Bitácora',
+      columns: ['Fecha y hora', 'Granja', 'Galpón', 'Acción', 'Responsable', 'Observaciones'],
+      rows: reports.map(row => [when(row.createdAt), row.farmName, row.shedName, row.action, row.reporter, row.notes || '—']),
+      columnStyles: { 0: { cellWidth: 30 }, 5: { cellWidth: 95 } }
+    });
+    if (movements.length) {
+      tables.push({
+        title: 'Movimientos de inventario',
+        columns: ['Fecha y hora', 'Granja', 'Ubicación', 'Insumo', 'Movimiento', 'Cantidad', 'Unidad'],
+        rows: movements.map(row => [when(row.created_at), row.farmName, row.shedName, row.itemName,
+          MOVEMENT_LABELS[row.movement_type] || row.movement_type, formatNumber(row.quantity), row.unit]),
+        columnStyles: { 0: { cellWidth: 30 }, 5: { halign: 'right' } }
+      });
     }
-    documentPdf.text(wrapped, 14, y);
-    y += wrapped.length * 4 + 2;
-  });
-  documentPdf.save(`mack-control-${category}-${month || 'periodo'}.pdf`);
+    if (events.length) {
+      tables.push({
+        title: 'Salidas de aves',
+        columns: ['Fecha y hora', 'Granja', 'Galpón', 'Lote', 'Aves'],
+        rows: events.map(row => [when(row.occurred_at), row.farmName, row.shedName, row.cycleName, formatNumber(row.quantity)]),
+        columnStyles: { 4: { halign: 'right' } }
+      });
+    }
+  }
+  return { title: REPORT_CATEGORY_TITLES[category] || REPORT_CATEGORY_TITLES.all, kpis, tables };
 }
 
-function downloadBlob(content, filename, contentType) {
-  const url = URL.createObjectURL(new Blob([content], { type: contentType }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+async function downloadMetricsExcel() {
+  const { category, rows } = getMetricsExportRows();
+  if (!rows.length) {
+    showToast('No hay datos para exportar con estos filtros.', 'alert');
+    return;
+  }
+  const period = getMetricsPeriod();
+  const { title, kpis } = getMetricsPdfModel(category);
+  const header = getMetricsHeaderBlock();
+  try {
+    await MackReports.excel({
+      filename: `mack-control-${category}-${period.value}.xlsx`,
+      sheets: [{
+        name: category === 'all' ? 'Reporte general' : title.replace('Reporte de ', '').replace(/^./, letter => letter.toUpperCase()),
+        frozenColumns: 4,
+        columns: [
+          { header: 'Tipo', width: 12.63 }, { header: 'Avícola', width: 18.38 }, { header: 'Granja', width: 18.38 },
+          { header: 'Galpón', width: 14 }, { header: 'Acción / Movimiento', width: 51.38 },
+          { header: 'Cantidad', width: 10.5 }, { header: 'Unidad', width: 9.5 }, { header: 'Observaciones', width: 44.88, wrap: true },
+          { header: 'Usuario', width: 33.25 }, { header: 'Fecha y hora', width: 18, numFmt: 'dd/mm/yyyy hh:mm' }
+        ],
+        rows
+      }, {
+        name: 'Resumen',
+        columns: [{ header: 'Indicador', width: 34 }, { header: 'Valor', width: 48 }],
+        rows: [
+          ['Reporte', title],
+          ['Desde', period.start.toLocaleDateString('es-CO')],
+          ['Hasta', period.end.toLocaleDateString('es-CO')],
+          ...header.headers.map((label, index) => [label, header.values[index]]),
+          ...kpis.map(([label, value]) => [label, value])
+        ]
+      }]
+    });
+    showToast('Reporte de Excel descargado.');
+  } catch (error) {
+    showToast(error.message, 'alert');
+  }
+}
+
+async function downloadMetricsPdf() {
+  const { category, rows } = getMetricsExportRows();
+  if (!rows.length) {
+    showToast('No hay datos para exportar con estos filtros.', 'alert');
+    return;
+  }
+  const period = getMetricsPeriod();
+  const model = getMetricsPdfModel(category);
+  try {
+    await MackReports.pdf({
+      title: model.title,
+      filename: `mack-control-${category}-${period.value}.pdf`,
+      info: [
+        getMetricsHeaderBlock(),
+        {
+          headers: ['Desde', 'Hasta', 'Fecha de generación', 'ID de usuario'],
+          values: [period.start.toLocaleDateString('es-CO'), period.end.toLocaleDateString('es-CO'),
+            formatReportTime(new Date().toISOString()), String(currentUser.id).slice(0, 8).toUpperCase()],
+          widths: [22, 18, 28, 32]
+        },
+        { headers: model.kpis.map(([label]) => label), values: model.kpis.map(([, value]) => String(value)) }
+      ],
+      tables: model.tables
+    });
+    showToast('Reporte PDF descargado.');
+  } catch (error) {
+    showToast(error.message, 'alert');
+  }
 }
 
 function getSelectedAdminFarmId() {
@@ -4559,6 +4562,11 @@ async function removeFarmMember(userId, targetFarmId = getSelectedAdminFarmId())
     .select('user_id').maybeSingle();
   if (error) {
     showToast(`No se pudo quitar el perfil: ${error.message}`, 'alert');
+    return;
+  }
+  // Si las reglas bloquean el borrado no hay error, solo ninguna fila afectada.
+  if (!data) {
+    showToast('Solo el administrador de la organización puede quitar a un administrador de granja.', 'alert');
     return;
   }
   db.users = db.users.filter(user => !(user.id === userId && user.farmId === farmId));
@@ -5156,15 +5164,17 @@ appMain?.addEventListener('touchend', event => {
 if (supabaseClient) {
   supabaseClient.auth.onAuthStateChange(event => {
     if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && passwordSetupPending)) {
-      closeModal('modal-login');
       openModal('modal-password-update');
     }
   });
   restoreAuthSession();
 }
 
+// Enlaces antiguos (?login=1) y enlaces de correo vencidos van a la página de acceso.
 if (new URLSearchParams(window.location.search).get('login') === '1') {
-  window.addEventListener('DOMContentLoaded', () => openLoginModal());
+  window.location.replace('login.html');
+} else if (authCallbackParams.get('error_code')) {
+  window.location.replace(`login.html${window.location.hash}`);
 }
 
 window.addEventListener('online', syncPendingReports);

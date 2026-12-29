@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { canControlAccount, loadAccountScope, loadAdminFarmIds } from "../_shared/account-policy.ts";
 
 const allowedRoles = new Set([
   "farm_admin",
@@ -196,6 +197,23 @@ Deno.serve(async (request) => {
         shedIds,
         canManageInventory: grantInventoryPermission,
       });
+    }
+
+    // Re-invitar una cuenta pendiente reemplaza sus asignaciones dentro de la organización.
+    if (!canManageOrganization) {
+      const { data: existing, error: existingError } = await admin.from("profiles")
+        .select("id").eq("email", email).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing && !canControlAccount({
+        isPlatformAdmin: false,
+        isOrganizationAdmin: false,
+        organizationId,
+        adminFarmIds: await loadAdminFarmIds(admin, callerId),
+      }, await loadAccountScope(admin, existing.id))) {
+        return Response.json({
+          error: "This email already has access beyond your farms. Ask an organization administrator to assign it.",
+        }, { status: 403, headers: corsHeaders });
+      }
     }
 
     const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {

@@ -1,0 +1,176 @@
+/* Panel de métricas y barra de Excel. Los colores siguen el tema activo de la aplicación. */
+
+#app-view {
+  --dash-card: rgba(21, 26, 35, 0.82);
+  --dash-border: rgba(255, 255, 255, 0.1);
+  --dash-soft: rgba(255, 255, 255, 0.05);
+  --dash-text: #f8fafc;
+  --dash-muted: #94a3b8;
+  --dash-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  --tone-blue: #3b82f6;
+  --tone-red: #f04444;
+  --tone-green: #22c55e;
+  --tone-amber: #f59e0b;
+  --tone-violet: #a78bfa;
+  --tone-slate: #94a3b8;
+}
+
+#app-view[data-theme="blanco"],
+#app-view[data-theme="sky"] {
+  --dash-card: #ffffff;
+  --dash-border: rgba(15, 23, 42, 0.14);
+  --dash-soft: rgba(15, 23, 42, 0.05);
+  --dash-text: #0f172a;
+  --dash-muted: #475569;
+  --dash-shadow: 0 10px 28px rgba(15, 23, 42, 0.09);
+  --tone-blue: #0047ab;
+  --tone-red: #c80000;
+  --tone-green: #15803d;
+  --tone-amber: #b45309;
+  --tone-violet: #6d28d9;
+  --tone-slate: #64748b;
+}
+
+.dash, .dash-section { display: flex; flex-direction: column; gap: 1rem; color: var(--dash-text); }
+.dash-section > header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem; }
+.dash h3, .dash-section h3 { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 1rem; }
+.dash h4 { font-weight: 600; font-size: 0.875rem; }
+.dash-muted { color: var(--dash-muted); font-size: 0.72rem; }
+.dash-muted select {
+  margin-left: 0.4rem; padding: 0.35rem 0.5rem; border-radius: 0.6rem;
+  border: 1px solid var(--dash-border); background: var(--dash-card); color: var(--dash-text);
+}
+.dash-notice { font-size: 0.75rem; color: var(--tone-amber); }
+.dash-empty { padding: 2rem 0.5rem; text-align: center; font-size: 0.75rem; color: var(--dash-muted); }
+.dash-bad, .dash-bad dd { color: var(--tone-red) !important; }
+.dash-good dd { color: var(--tone-green) !important; }
+
+.dash-card {
+  min-width: 0; padding: 1rem; border-radius: 1rem;
+  border: 1px solid var(--dash-border); background: var(--dash-card); box-shadow: var(--dash-shadow);
+}
+.dash-card > h3 { margin-bottom: 0.75rem; }
+
+.tone-blue { --tone: var(--tone-blue); }
+.tone-red, .tone-critical { --tone: var(--tone-red); }
+.tone-green, .tone-ok { --tone: var(--tone-green); }
+.tone-amber, .tone-warning { --tone: var(--tone-amber); }
+.tone-violet { --tone: var(--tone-violet); }
+.tone-slate, .tone-neutral { --tone: var(--tone-slate); }
+
+/* Puntaje */
+.dash-hero { display: grid; gap: 1.25rem; background-image: linear-gradient(135deg, rgba(0, 71, 171, 0.16), transparent 55%); }
+.dash-gauge { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+.dash-gauge svg { width: 11rem; height: 11rem; }
+.dash-gauge circle { fill: none; stroke-width: 11; }
+.dash-gauge-track { stroke: var(--dash-soft); }
+.dash-gauge-value { stroke: var(--tone); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 60px 60px; transition: stroke-dasharray 0.8s ease; }
+.dash-gauge-score { fill: var(--dash-text); font: 700 30px "Space Grotesk", sans-serif; }
+.dash-gauge-caption { fill: var(--dash-muted); font-size: 9px; }
+.dash-gauge p { font-size: 0.85rem; color: var(--dash-muted); }
+.dash-gauge p strong { margin-right: 0.35rem; color: var(--tone); font-size: 1.3rem; }
+.dash-hero-body { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.dash-subscores { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.dash-subscores > div { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; padding: 0.75rem; border-radius: 0.75rem; background: var(--dash-soft); }
+.dash-subscores span { display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: var(--dash-muted); }
+.dash-subscores svg { width: 0.95rem; height: 0.95rem; }
+.dash-subscores strong { font-size: 1.1rem; }
+.dash-meter { display: block; grid-column: 1 / -1; height: 0.4rem; border-radius: 999px; background: var(--dash-soft); overflow: hidden; }
+.dash-meter i { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
+.dash-priorities h4 { margin-bottom: 0.35rem; }
+.dash-priorities li { padding: 0.4rem 0 0.4rem 0.75rem; border-left: 3px solid var(--tone-amber); margin-bottom: 0.35rem; font-size: 0.76rem; color: var(--dash-muted); }
+.dash-priorities strong { display: block; color: var(--dash-text); }
+.dash-details summary { cursor: pointer; font-size: 0.75rem; color: var(--tone-blue); }
+.dash-details li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 2.5rem; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--dash-border); font-size: 0.72rem; }
+.dash-details em { display: block; font-style: normal; color: var(--dash-muted); font-size: 0.65rem; }
+.dash-details li strong { text-align: right; }
+
+/* Indicadores */
+.dash-kpis { display: grid; gap: 0.75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dash-kpi {
+  position: relative; min-width: 0; padding: 0.9rem; border-radius: 1rem; overflow: hidden;
+  border: 1px solid var(--dash-border); border-top: 3px solid var(--tone); background: var(--dash-card); box-shadow: var(--dash-shadow);
+}
+.dash-kpi p { padding-right: 2rem; font-size: 0.7rem; color: var(--dash-muted); }
+.dash-kpi strong { display: block; margin-top: 0.25rem; font: 700 1.35rem/1.2 "Space Grotesk", sans-serif; overflow-wrap: anywhere; }
+.dash-kpi small { display: block; margin-top: 0.2rem; font-size: 0.65rem; color: var(--dash-muted); }
+.dash-kpi-icon { position: absolute; top: 0.7rem; right: 0.7rem; color: var(--tone); }
+.dash-kpi-icon svg { width: 1.15rem; height: 1.15rem; }
+
+/* Gráficas */
+.dash-charts { display: grid; gap: 1rem; }
+.dash-svg { width: 100%; height: auto; }
+.dash-grid { stroke: var(--dash-border); stroke-width: 1; }
+.dash-axis { fill: var(--dash-muted); font-size: 11px; }
+.dash-bar { fill: var(--tone); }
+.dash-bar:hover { opacity: 0.75; }
+.dash-line { fill: none; stroke: var(--tone); stroke-width: 2.5; stroke-linejoin: round; }
+.dash-area { fill: var(--tone); opacity: 0.16; }
+.dash-dot { fill: var(--tone); }
+.dash-legend { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; font-size: 0.68rem; color: var(--dash-muted); }
+.dash-swatch { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.3rem; border-radius: 0.2rem; background: var(--tone); }
+.dash-donut { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem; }
+.dash-donut svg { width: 10rem; height: 10rem; }
+.dash-ring { fill: none; stroke: var(--tone); stroke-width: 5; }
+.dash-donut-total { fill: var(--dash-text); font: 700 8px "Space Grotesk", sans-serif; }
+.dash-donut-caption { fill: var(--dash-muted); font-size: 3.2px; }
+.dash-donut ul { flex: 1 1 12rem; min-width: 0; }
+.dash-donut li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.3rem; padding: 0.2rem 0; font-size: 0.72rem; }
+.dash-donut li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-compare li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.5rem; padding: 0.45rem 0; font-size: 0.75rem; }
+.dash-compare em { font-style: normal; color: var(--dash-muted); }
+.dash-compare b { font-weight: 600; }
+
+/* Lotes */
+.dash-cycles { display: grid; gap: 0.75rem; }
+.dash-cycle-head { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
+.dash-badge { align-self: flex-start; padding: 0.15rem 0.55rem; border-radius: 999px; border: 1px solid var(--tone, var(--tone-slate)); color: var(--tone, var(--tone-slate)); font-size: 0.65rem; font-weight: 600; }
+.dash-cycles dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-bottom: 0.75rem; }
+.dash-cycles dl > div { padding: 0.45rem; border-radius: 0.6rem; background: var(--dash-soft); }
+.dash-cycles dt, .dash-result dt { font-size: 0.62rem; color: var(--dash-muted); }
+.dash-cycles dd { font-size: 0.78rem; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Calculadoras */
+.dash-calculators { display: grid; gap: 0.75rem; align-items: start; }
+.dash-calculators summary { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+.dash-calculators summary svg { width: 1.1rem; height: 1.1rem; color: var(--tone-blue); }
+.dash-calculators form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
+.dash-calculators label { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.25rem; font-size: 0.68rem; color: var(--dash-muted); }
+.dash-calculators .dash-wide { grid-column: 1 / -1; }
+.dash-calculators input, .dash-calculators select, .dash-calculators textarea {
+  width: 100%; padding: 0.45rem 0.6rem; border-radius: 0.6rem; font-size: 0.8rem;
+  border: 1px solid var(--dash-border); background: var(--dash-soft); color: var(--dash-text);
+}
+.dash-calculators select option { color: #0f172a; }
+.dash-result { margin-top: 0.75rem; display: grid; gap: 0.35rem; }
+.dash-result > div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding-bottom: 0.25rem; border-bottom: 1px dashed var(--dash-border); }
+.dash-result dd { font-size: 0.82rem; font-weight: 600; text-align: right; }
+
+/* Barra de Excel del inventario */
+.excel-toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.excel-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+  padding: 0.6rem 0.9rem; border-radius: 0.75rem; font-size: 0.75rem; font-weight: 600;
+  border: 1px solid #1d6f42; color: var(--dash-text); background: rgba(29, 111, 66, 0.14);
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+.excel-button svg { width: 1rem; height: 1rem; color: var(--tone-green); }
+.excel-button:hover { background: rgba(29, 111, 66, 0.28); transform: translateY(-1px); }
+.excel-button-primary { background: #1d6f42; color: #fff; }
+.excel-button-primary svg { color: #fff; }
+.excel-button-primary:hover { background: #17603a; }
+.excel-button:disabled { opacity: 0.55; cursor: wait; }
+
+@media (min-width: 640px) {
+  .dash-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dash-hero { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .dash-cycles, .dash-calculators { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 900px) {
+  .dash-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .dash-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .dash-calculators { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

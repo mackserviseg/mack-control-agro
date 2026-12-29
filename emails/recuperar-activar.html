@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Crea tu contraseña · Mack Control Agro</title>
+<style>
+  @media (max-width: 620px) {
+    .card { width: 100% !important; border-radius: 0 !important; }
+    .px { padding-left: 22px !important; padding-right: 22px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#eef2f7;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#1e293b;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Usa este enlace para activar tu cuenta o crear una contraseña nueva.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;">
+  <tr><td align="center" style="padding:28px 12px;">
+    <table role="presentation" class="card" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #dbe3ee;box-shadow:0 12px 32px rgba(10,25,47,0.10);">
+
+      <tr><td class="px" style="padding:22px 36px;border-bottom:4px solid #e60000;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+          <td><img src="https://mackserviseg.github.io/mack-control-agro/img/logo-mackserviseg.png" width="140" alt="Mackserviseg SAS" style="display:block;border:0;width:140px;height:auto;"></td>
+          <td align="right" style="font-size:12px;font-weight:700;letter-spacing:1px;color:#0a192f;">MACK <span style="color:#e60000;">CONTROL</span> AGRO</td>
+        </tr></table>
+      </td></tr>
+
+      <tr><td class="px" bgcolor="#0a192f" style="padding:36px;background:#0a192f;background-image:linear-gradient(135deg,#0a192f 0%,#0047ab 100%);">
+        <h1 style="margin:0;font-size:28px;line-height:1.25;color:#ffffff;font-family:'Space Grotesk',Segoe UI,Arial,sans-serif;">Crea tu contraseña</h1>
+        <p style="margin:12px 0 24px;font-size:15px;line-height:1.6;color:#dbeafe;">Recibimos una solicitud para activar o recuperar la cuenta <strong style="color:#ffffff;">{{ .Email }}</strong>.</p>
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          <td bgcolor="#e60000" style="border-radius:12px;background:#e60000;">
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 34px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px;">Crear mi contraseña &rarr;</a>
+          </td>
+        </tr></table>
+      </td></tr>
+
+      <tr><td class="px" style="padding:28px 36px;font-size:14px;line-height:1.7;color:#334155;">
+        <ol style="margin:0 0 18px;padding-left:20px;">
+          <li>Presiona <strong>“Crear mi contraseña”</strong>.</li>
+          <li>Escribe una contraseña nueva de <strong>mínimo 12 caracteres</strong>.</li>
+          <li>Entra desde la página de inicio de sesión con tu correo y la nueva contraseña.</li>
+        </ol>
+        <div style="background:#fff7ed;border:1px solid #fdba74;border-left:4px solid #ea580c;border-radius:10px;padding:14px 16px;font-size:12.5px;color:#7c2d12;">
+          <strong>¿No fuiste tú?</strong> Ignora este correo: tu contraseña no cambia. Nunca compartas este enlace; Mackserviseg no lo pedirá por teléfono ni WhatsApp.
+        </div>
+        <p style="margin:18px 0 0;font-size:11.5px;color:#64748b;">Enlace directo:<br><a href="{{ .ConfirmationURL }}" style="color:#0047ab;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+      </td></tr>
+
+      <tr><td class="px" bgcolor="#0b0e14" style="padding:20px 36px;background:#0b0e14;font-size:11.5px;line-height:1.7;color:#94a3b8;">
+        <strong style="color:#ffffff;">Mackserviseg SAS</strong> · <a href="https://mackserviseg.github.io/mack-control-agro/" style="color:#93c5fd;text-decoration:none;">Sitio web</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

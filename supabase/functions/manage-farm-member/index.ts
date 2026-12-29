@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { canControlAccount, loadAccountScope, loadAdminFarmIds } from "../_shared/account-policy.ts";
 
 const allowedRoles = new Set([
   "farm_admin",
@@ -101,6 +102,9 @@ Deno.serve(async (request) => {
       if (userId === callerId && role !== membership.role) {
         return Response.json({ error: "You cannot change your own farm role." }, { status: 403, headers: corsHeaders });
       }
+      if (userId !== callerId && membership.role === "farm_admin") {
+        return Response.json({ error: "Only an organization administrator can modify another farm administrator." }, { status: 403, headers: corsHeaders });
+      }
     }
     if (role === "farm_admin" && !canManageOrganization && membership.role !== "farm_admin") {
       return Response.json({ error: "Only an organization administrator can assign farm administrator access." }, { status: 403, headers: corsHeaders });
@@ -120,6 +124,21 @@ Deno.serve(async (request) => {
     const { data: targetAuthData, error: targetAuthError } = await admin.auth.admin.getUserById(userId);
     if (targetAuthError || !targetAuthData.user) {
       throw targetAuthError ?? new Error("Member account was not found.");
+    }
+
+    const emailChanged = email !== (targetAuthData.user.email ?? "").toLowerCase();
+    if (emailChanged && userId !== callerId) {
+      const allowed = canControlAccount({
+        isPlatformAdmin,
+        isOrganizationAdmin: Boolean(organizationAdmin),
+        organizationId: farm.organization_id,
+        adminFarmIds: canManageOrganization ? [] : await loadAdminFarmIds(admin, callerId),
+      }, await loadAccountScope(admin, userId));
+      if (!allowed) {
+        return Response.json({
+          error: "You cannot change the email of this account because it has access beyond your administration.",
+        }, { status: 403, headers: corsHeaders });
+      }
     }
 
     const { error: authUpdateError } = await admin.auth.admin.updateUserById(userId, {

@@ -28,8 +28,10 @@ jobs:
       - name: Prepare site files
         run: |
           mkdir _site
-          cp index.html accesibilidad.html acerca.html activar.html contacto.html inversionistas.html privacidad.html seguridad.html terminos.html app.js styles.css service-worker.js manifest.webmanifest supabase-config.js pricing.js layout-pages.js pages.css _site/
-          cp -R img _site/img
+          cp index.html login.html accesibilidad.html acerca.html activar.html contacto.html inversionistas.html privacidad.html seguridad.html terminos.html _site/
+          cp app.js dashboard.js farm-analytics.js inventory-tools.js layout-pages.js login.js pricing.js report-export.js service-worker.js supabase-config.js _site/
+          cp dashboard.css login.css pages.css styles.css tailwind.css manifest.webmanifest _site/
+          cp -R img vendor _site/
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:

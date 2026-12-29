@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Bienvenido a Mack Control Agro</title>
+<style>
+  @media (max-width: 620px) {
+    .card { width: 100% !important; border-radius: 0 !important; }
+    .px { padding-left: 22px !important; padding-right: 22px !important; }
+    .hero-title { font-size: 26px !important; }
+    .feature { display: block !important; width: 100% !important; padding: 0 0 10px 0 !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#eef2f7;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#1e293b;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Activa tu cuenta en 4 pasos y empieza a controlar tu granja desde el celular.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;">
+  <tr><td align="center" style="padding:28px 12px;">
+    <table role="presentation" class="card" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #dbe3ee;box-shadow:0 12px 32px rgba(10,25,47,0.10);">
+
+      <tr><td class="px" style="padding:22px 36px;border-bottom:4px solid #e60000;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+          <td><img src="https://mackserviseg.github.io/mack-control-agro/img/logo-mackserviseg.png" width="140" alt="Mackserviseg SAS" style="display:block;border:0;width:140px;height:auto;"></td>
+          <td align="right" style="font-size:12px;font-weight:700;letter-spacing:1px;color:#0a192f;">MACK <span style="color:#e60000;">CONTROL</span> AGRO</td>
+        </tr></table>
+      </td></tr>
+
+      <tr><td class="px" bgcolor="#0a192f" style="padding:40px 36px;background:#0a192f;background-image:linear-gradient(135deg,#0a192f 0%,#0047ab 100%);">
+        <p style="margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:2px;color:#93c5fd;">TE HAN INVITADO</p>
+        <h1 class="hero-title" style="margin:0;font-size:32px;line-height:1.2;color:#ffffff;font-family:'Space Grotesk',Segoe UI,Arial,sans-serif;">¡Bienvenido{{ if .Data.full_name }}, {{ .Data.full_name }}{{ end }}!<br>Tu granja te está esperando.</h1>
+        <p style="margin:14px 0 26px;font-size:15px;line-height:1.6;color:#dbeafe;">Ya tienes una cuenta en <strong style="color:#ffffff;">Mack Control Agro</strong>. Actívala y empieza a registrar rondas, alimento y novedades desde tu celular.</p>
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          <td bgcolor="#e60000" style="border-radius:12px;background:#e60000;">
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 34px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px;">Activar mi cuenta &rarr;</a>
+          </td>
+        </tr></table>
+        <p style="margin:14px 0 0;font-size:12px;color:#bfdbfe;">Tu usuario es: <strong style="color:#ffffff;">{{ .Email }}</strong></p>
+      </td></tr>
+
+      <tr><td class="px" style="padding:32px 36px 8px;">
+        <h2 style="margin:0 0 18px;font-size:19px;color:#0a192f;">Activa tu cuenta en 4 pasos</h2>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          <tr>
+            <td width="46" valign="top"><div style="width:32px;height:32px;line-height:32px;border-radius:50%;background:#0047ab;color:#ffffff;text-align:center;font-weight:700;font-size:14px;">1</div></td>
+            <td style="padding:0 0 18px;font-size:14px;line-height:1.55;"><strong style="color:#0a192f;">Presiona “Activar mi cuenta”.</strong><br><span style="color:#475569;">Hazlo desde el celular que usarás en la granja. El enlace es personal y de un solo uso.</span></td>
+          </tr>
+          <tr>
+            <td width="46" valign="top"><div style="width:32px;height:32px;line-height:32px;border-radius:50%;background:#0047ab;color:#ffffff;text-align:center;font-weight:700;font-size:14px;">2</div></td>
+            <td style="padding:0 0 18px;font-size:14px;line-height:1.55;"><strong style="color:#0a192f;">Crea tu contraseña.</strong><br><span style="color:#475569;">Mínimo 12 caracteres. Truco: usa una frase fácil de recordar, por ejemplo tres palabras y un número.</span></td>
+          </tr>
+          <tr>
+            <td width="46" valign="top"><div style="width:32px;height:32px;line-height:32px;border-radius:50%;background:#0047ab;color:#ffffff;text-align:center;font-weight:700;font-size:14px;">3</div></td>
+            <td style="padding:0 0 18px;font-size:14px;line-height:1.55;"><strong style="color:#0a192f;">Ingresa con tu correo.</strong><br><span style="color:#475569;">Desde la página, toca <em>Ingresar</em> y escribe tu correo y contraseña.</span></td>
+          </tr>
+          <tr>
+            <td width="46" valign="top"><div style="width:32px;height:32px;line-height:32px;border-radius:50%;background:#e60000;color:#ffffff;text-align:center;font-weight:700;font-size:14px;">4</div></td>
+            <td style="padding:0 0 18px;font-size:14px;line-height:1.55;"><strong style="color:#0a192f;">Instala la app en tu pantalla de inicio.</strong><br><span style="color:#475569;">Android (Chrome): menú &#8942; &rarr; <em>Instalar aplicación</em>. iPhone (Safari): Compartir &rarr; <em>Añadir a pantalla de inicio</em>.</span></td>
+          </tr>
+        </table>
+      </td></tr>
+
+      <tr><td class="px" style="padding:6px 36px 26px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+          <td class="feature" width="33%" valign="top" style="padding-right:8px;"><div style="border:1px solid #dbe3ee;border-top:3px solid #0047ab;border-radius:12px;padding:14px;font-size:12px;line-height:1.5;color:#475569;"><strong style="display:block;color:#0a192f;font-size:13px;">Rondas con QR</strong>Escanea el galpón y adjunta foto y ubicación.</div></td>
+          <td class="feature" width="33%" valign="top" style="padding:0 4px;"><div style="border:1px solid #dbe3ee;border-top:3px solid #e60000;border-radius:12px;padding:14px;font-size:12px;line-height:1.5;color:#475569;"><strong style="display:block;color:#0a192f;font-size:13px;">Bultos bajo control</strong>Alimento e inventario sin pérdidas.</div></td>
+          <td class="feature" width="33%" valign="top" style="padding-left:8px;"><div style="border:1px solid #dbe3ee;border-top:3px solid #0047ab;border-radius:12px;padding:14px;font-size:12px;line-height:1.5;color:#475569;"><strong style="display:block;color:#0a192f;font-size:13px;">Métricas claras</strong>Reportes en Excel y PDF para tu granja.</div></td>
+        </tr></table>
+      </td></tr>
+
+      <tr><td class="px" style="padding:0 36px 24px;">
+        <div style="background:#fff7ed;border:1px solid #fdba74;border-left:4px solid #ea580c;border-radius:10px;padding:14px 16px;font-size:12.5px;line-height:1.55;color:#7c2d12;">
+          <strong>Protege tu cuenta:</strong> Mackserviseg <strong>nunca</strong> te pedirá la contraseña por llamada, WhatsApp, SMS ni correo. Si no esperabas esta invitación, ignora este mensaje.
+        </div>
+        <p style="margin:18px 0 0;font-size:11.5px;line-height:1.6;color:#64748b;">¿El botón no funciona? Copia y pega este enlace en el navegador:<br><a href="{{ .ConfirmationURL }}" style="color:#0047ab;word-break:break-all;">{{ .ConfirmationURL }}</a><br><br>Si el enlace venció, abre la página de inicio de sesión y toca <em>Activar mi cuenta</em> para recibir uno nuevo.</p>
+      </td></tr>
+
+      <tr><td class="px" bgcolor="#0b0e14" style="padding:22px 36px;background:#0b0e14;font-size:11.5px;line-height:1.7;color:#94a3b8;">
+        <strong style="color:#ffffff;">Mackserviseg SAS</strong> · Una solución integral<br>
+        <a href="https://mackserviseg.github.io/mack-control-agro/" style="color:#93c5fd;text-decoration:none;">Sitio web</a> &nbsp;·&nbsp;
+        <a href="https://mackserviseg.github.io/mack-control-agro/privacidad.html" style="color:#93c5fd;text-decoration:none;">Privacidad</a> &nbsp;·&nbsp;
+        <a href="https://mackserviseg.github.io/mack-control-agro/terminos.html" style="color:#93c5fd;text-decoration:none;">Términos</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

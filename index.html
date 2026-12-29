@@ -2,6 +2,7 @@
 <html lang="es" class="dark scroll-smooth">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://xmhjuvxbqhedgrjfenjf.supabase.co; connect-src 'self' data: blob: https://xmhjuvxbqhedgrjfenjf.supabase.co wss://xmhjuvxbqhedgrjfenjf.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0B0E14" />
   <title>MACK CONTROL AGRO | Mackserviseg SAS - Control Operativo Agroindustrial</title>
@@ -14,36 +15,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            display: ['Space Grotesk', 'sans-serif'],
-          },
-          colors: {
-            obsidian: '#0B0E14',
-            surface: '#151A23',
-            klein: '#0047AB',
-            navy: '#0A192F',
-            ducati: '#E60000',
-          }
-        }
-      }
-    };
-  </script>
+  <!-- Librerías propias en vendor/ (versiones fijadas; ver vendor/README.md) -->
+  <script src="vendor/qrcode.min.js"></script>
+  <script src="vendor/html5-qrcode.min.js"></script>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="vendor/jspdf.autotable.min.js"></script>
+  <script src="vendor/lucide.min.js"></script>
 
-  <!-- Librerías funcionales (QRCode, jsPDF y Lucide Icons) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-
+  <link rel="stylesheet" href="tailwind.css" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="dashboard.css" />
 </head>
 <body class="bg-obsidian text-slate-100 antialiased selection:bg-ducati selection:text-white overflow-x-hidden">
   <div id="app-loading-screen" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-[#0B0E14]" role="status" aria-live="polite">
@@ -90,9 +71,9 @@
           <button class="install-app-button hidden min-[1101px]:inline-flex btn-outline px-3 py-2 rounded-xl text-xs font-semibold items-center gap-1.5 squash-btn">
             <i data-lucide="download" class="w-4 h-4"></i><span>Descargar</span>
           </button>
-          <button onclick="openLoginModal()" class="btn-primary px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 squash-btn">
+          <a href="login.html" class="btn-primary px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 squash-btn">
             <i data-lucide="log-in" class="w-4 h-4"></i> Ingresar
-          </button>
+          </a>
         </div>
 
         <!-- Menú Hamburguesa Móvil -->
@@ -119,9 +100,9 @@
           <button class="install-app-button flex md:hidden w-full py-3 rounded-xl font-semibold text-sm items-center justify-center gap-2 btn-outline">
             <i data-lucide="download" class="w-4 h-4"></i> Descargar aplicación
           </button>
-          <button onclick="openLoginModal()" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2">
-            <i data-lucide="log-in" class="w-4 h-4"></i> Iniciar Sesión / Probar Demo
-          </button>
+          <a href="login.html" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2">
+            <i data-lucide="log-in" class="w-4 h-4"></i> Iniciar sesión
+          </a>
         </div>
       </div>
     </header>
@@ -165,9 +146,9 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-4 pt-2">
-            <button onclick="openLoginModal()" class="btn-primary px-7 py-4 rounded-xl font-semibold text-base flex items-center gap-2.5 squash-btn">
-              <i data-lucide="qr-code" class="w-5 h-5"></i> Conocer la aplicación
-            </button>
+            <a href="login.html" class="btn-primary px-7 py-4 rounded-xl font-semibold text-base flex items-center gap-2.5 squash-btn">
+              <i data-lucide="qr-code" class="w-5 h-5"></i> Entrar a la aplicación
+            </a>
             <a href="#como-funciona" class="btn-outline px-6 py-4 rounded-xl font-semibold text-base flex items-center gap-2 squash-btn">
               Cómo funciona <i data-lucide="arrow-down-right" class="w-5 h-5"></i>
             </a>
@@ -275,6 +256,46 @@
           <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center font-display font-bold text-xl text-emerald-400">03</div>
           <h3 class="font-display text-xl font-bold text-white">Consulta y comparte</h3>
           <p class="text-sm text-slate-400 leading-relaxed">Revisa lo ocurrido, recibe avisos y descarga reportes cuando los necesites.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FUNCIONES CLAVE -->
+    <section id="funciones" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <div class="text-center max-w-3xl mx-auto mb-14 space-y-3">
+        <span class="text-xs uppercase tracking-widest text-blue-400 font-semibold">Más que un registro</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white">Datos que ayudan a decidir y a evitar pérdidas</h2>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="feature-card p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
+          <i data-lucide="package-check" class="w-7 h-7 text-ducati" aria-hidden="true"></i>
+          <h3 class="font-display font-bold text-lg text-white">Control de bultos</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">Convierte el alimento en lonas de 40 kg y audita la bodega para detectar faltantes.</p>
+        </div>
+        <div class="feature-card p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
+          <i data-lucide="gauge" class="w-7 h-7 text-blue-400" aria-hidden="true"></i>
+          <h3 class="font-display font-bold text-lg text-white">Puntaje de la granja</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">Panel con viabilidad, conversión, eficiencia, mortalidad y qué mejorar primero.</p>
+        </div>
+        <div class="feature-card p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
+          <i data-lucide="calculator" class="w-7 h-7 text-blue-400" aria-hidden="true"></i>
+          <h3 class="font-display font-bold text-lg text-white">Calculadoras de campo</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">Densidad, estrés calórico, presupuesto de alimento, uniformidad y postura.</p>
+        </div>
+        <div class="feature-card p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
+          <i data-lucide="file-spreadsheet" class="w-7 h-7 text-emerald-400" aria-hidden="true"></i>
+          <h3 class="font-display font-bold text-lg text-white">Inventario desde Excel</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">Descarga la plantilla, llénala y súbela: los productos repetidos se unen solos.</p>
+        </div>
+        <div class="feature-card p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
+          <i data-lucide="file-text" class="w-7 h-7 text-blue-400" aria-hidden="true"></i>
+          <h3 class="font-display font-bold text-lg text-white">Reportes listos</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">PDF con tu logo y Excel organizados por bitácora, mortalidad, alimento, inventario y ciclos.</p>
+        </div>
+        <div class="feature-card p-6 rounded-2xl glass-panel border border-white/10 space-y-3">
+          <i data-lucide="qr-code" class="w-7 h-7 text-ducati" aria-hidden="true"></i>
+          <h3 class="font-display font-bold text-lg text-white">Evidencia en sitio</h3>
+          <p class="text-sm text-slate-400 leading-relaxed">QR del galpón, ubicación y foto para saber quién hizo cada ronda, dónde y cuándo.</p>
         </div>
       </div>
     </section>
@@ -405,7 +426,7 @@
           <ul class="space-y-2 text-slate-400 text-xs">
             <li><a href="#como-funciona" class="hover:text-white">Flujo Operativo</a></li>
             <li><a href="#planes" class="hover:text-white">Planes y Tarifas</a></li>
-            <li><button onclick="openLoginModal()" class="hover:text-white">Acceso Clientes</button></li>
+            <li><a href="login.html" class="hover:text-white">Acceso Clientes</a></li>
           </ul>
         </div>
         <div class="space-y-2">
@@ -635,6 +656,18 @@
               <h3 id="inventory-farm-title" class="font-display text-xl font-bold text-white"></h3>
             </header>
             <div id="inventory-permission-note" class="hidden rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100"></div>
+            <section class="excel-toolbar rounded-2xl glass-panel border border-white/10 p-4" aria-labelledby="inventory-excel-title">
+              <div>
+                <h4 id="inventory-excel-title" class="font-semibold text-white">Inventario con Excel</h4>
+                <p class="mt-1 text-[11px] text-slate-400">Descarga la plantilla, llénala y súbela. Los productos repetidos se unen; nunca se duplican.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="inventory-excel-template" type="button" onclick="InventoryTools.downloadTemplate()" class="excel-button rounded-xl px-3 py-2.5 text-xs font-semibold"><i data-lucide="file-down" class="w-4 h-4"></i>Descargar plantilla</button>
+                <button id="inventory-excel-upload" type="button" onclick="document.getElementById('inventory-excel-input').click()" class="excel-button excel-button-primary rounded-xl px-3 py-2.5 text-xs font-semibold"><i data-lucide="upload" class="w-4 h-4"></i>Subir Excel</button>
+                <button type="button" onclick="InventoryTools.exportInventory()" class="excel-button rounded-xl px-3 py-2.5 text-xs font-semibold"><i data-lucide="sheet" class="w-4 h-4"></i>Descargar inventario vigente</button>
+              </div>
+              <input id="inventory-excel-input" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" onchange="InventoryTools.handleUpload(this)" />
+            </section>
             <form id="inventory-item-form" onsubmit="createInventoryItem(event)" class="hidden p-4 rounded-2xl glass-panel border border-white/10 space-y-3">
               <h4 class="font-semibold text-white">Crear insumo</h4>
               <div class="grid sm:grid-cols-2 gap-3">
@@ -656,6 +689,9 @@
                 </label>
                 <label class="text-xs text-slate-300">Unidad
                   <input id="inventory-item-unit" required maxlength="30" value="unidades" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
+                </label>
+                <label id="inventory-item-bags-field" class="hidden text-xs text-slate-300">Bultos / lonas que ingresan (40 kg c/u)
+                  <input id="inventory-item-bags" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Ej. 20" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
                 </label>
                 <label class="text-xs text-slate-300">Alerta de stock mínimo
                   <input id="inventory-item-minimum" type="number" min="0" step="0.01" value="0" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
@@ -681,6 +717,9 @@
               <div class="grid sm:grid-cols-2 gap-3">
                 <label class="text-xs text-slate-300">Insumo
                   <select id="inventory-movement-item" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white"></select>
+                </label>
+                <label id="inventory-movement-bags-field" class="hidden text-xs text-slate-300">Bultos / lonas (40 kg c/u)
+                  <input id="inventory-movement-bags" type="number" min="0.5" step="0.5" inputmode="decimal" class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
                 </label>
                 <label class="text-xs text-slate-300">Cantidad
                   <input id="inventory-movement-quantity" type="number" min="0.01" step="0.01" required class="mt-1 w-full bg-obsidian border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white" />
@@ -722,6 +761,7 @@
                 </div>
                 <div class="flex flex-wrap gap-2">
                   <button id="shed-cycle-start" type="button" onclick="openFlockCycleForm()" class="hidden btn-outline rounded-xl px-3 py-2 text-xs">Registrar ingreso de pollitos</button>
+                  <button id="shed-cycle-weigh" type="button" class="hidden btn-outline rounded-xl px-3 py-2 text-xs">Registrar pesaje</button>
                   <button id="shed-cycle-close" type="button" onclick="openFlockCycleClosureForm()" class="hidden btn-secondary rounded-xl px-3 py-2 text-xs">Registrar salida del lote</button>
                 </div>
               </div>
@@ -859,25 +899,16 @@
               <option value="alimento">Alimento</option><option value="inventario">Inventario</option><option value="ciclos">Ciclos</option>
             </select>
           </label>
-          <button type="button" onclick="downloadMetricsCsv()" class="btn-outline rounded-xl px-3 py-2 text-xs">Descargar para Excel</button>
+          <button type="button" onclick="downloadMetricsExcel()" class="btn-outline rounded-xl px-3 py-2 text-xs">Descargar Excel</button>
           <button type="button" onclick="downloadMetricsPdf()" class="btn-secondary rounded-xl px-3 py-2 text-xs">Descargar PDF</button>
         </div>
         <p id="metrics-status" class="text-xs text-slate-400" role="status" aria-live="polite"></p>
         <div id="metrics-overall-status" class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200"></div>
         <p id="metrics-status-explanation" class="text-[11px] text-slate-400">Las novedades son reportes cuya acción indica una novedad o incidente. Un insumo cuenta como mínimo cuando sus existencias son iguales o menores al nivel de alerta registrado.</p>
-        <p id="metrics-feed-guidance" class="text-xs text-slate-400">El consumo se muestra según lo registrado. La comparación con una tabla de crianza debe tomarse como orientación, no como diagnóstico.</p>
+        <div id="metrics-dashboard" class="dash"></div>
+        <section id="metrics-calculators" class="dash-section"></section>
         <div id="metrics-growth-demo" class="hidden"></div>
-        <div id="metrics-summary" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
-        <div class="grid lg:grid-cols-2 gap-4">
-          <article class="p-4 rounded-2xl glass-panel border border-white/10">
-            <h3 class="mb-4 font-semibold text-white">Actividad por día</h3>
-            <div id="metrics-daily-chart" class="space-y-2"></div>
-          </article>
-          <article class="p-4 rounded-2xl glass-panel border border-white/10">
-            <h3 class="mb-4 font-semibold text-white">Actividad por tipo</h3>
-            <div id="metrics-type-chart" class="space-y-2"></div>
-          </article>
-        </div>
+        <h3 class="font-display text-lg font-bold text-white">Últimos reportes</h3>
         <div id="metrics-report-list" class="space-y-2"></div>
       </section>
 
@@ -961,53 +992,7 @@
   <!-- ===================================================================== -->
   <!-- MODALES                                                               -->
   <!-- ===================================================================== -->
-  <!-- Modal Login -->
-  <div id="modal-login" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-    <div id="login-card" class="w-full max-w-md rounded-2xl glass-panel border border-white/15 p-6 space-y-5 shadow-2xl">
-      <div class="flex items-start justify-between">
-        <div>
-          <span class="text-[11px] uppercase tracking-widest text-blue-400 font-semibold">Acceso Seguro RBAC</span>
-          <h3 class="font-display text-2xl font-bold text-white">Iniciar Sesión</h3>
-          <p class="text-xs text-slate-400">Ingrese con el correo y la contraseña de su cuenta.</p>
-        </div>
-        <button onclick="closeModal('modal-login')" class="p-1.5 rounded-lg text-slate-400 hover:bg-white/10"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-
-      <form onsubmit="handleLogin(event)" class="space-y-3">
-        <div>
-          <label class="block text-xs text-slate-300 mb-1">Correo Electrónico</label>
-          <input id="login-email" type="email" required placeholder="correo@ejemplo.com" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-klein" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-300 mb-1">Contraseña</label>
-          <div class="relative">
-            <input id="login-pass" type="password" required autocomplete="current-password" placeholder="••••" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 pr-12 text-sm text-white focus:outline-none focus:border-klein" />
-            <button type="button" onclick="togglePasswordVisibility('login-pass', this)" class="absolute inset-y-0 right-0 px-3.5 text-slate-400 hover:text-white" aria-label="Mostrar contraseña" title="Mostrar contraseña" aria-controls="login-pass">
-              <i data-lucide="eye" class="w-4 h-4"></i>
-            </button>
-          </div>
-        </div>
-        <p id="login-error" class="hidden text-xs text-red-400">Credenciales incorrectas.</p>
-        <button type="submit" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm squash-btn">Entrar al Sistema</button>
-      </form>
-
-      <div id="auth-help-buttons" class="grid grid-cols-2 gap-2 border-t border-white/10 pt-4">
-        <button type="button" onclick="showAuthHelp('activate')" class="btn-outline rounded-xl px-3 py-3 text-xs font-semibold">Activar primer ingreso</button>
-        <button type="button" onclick="showAuthHelp('recover')" class="btn-outline rounded-xl px-3 py-3 text-xs font-semibold">Olvidé mi contraseña</button>
-      </div>
-      <form id="auth-help-form" onsubmit="requestPasswordReset(event)" class="hidden space-y-3">
-        <h4 id="auth-help-title" class="font-semibold text-white"></h4>
-        <p id="auth-help-description" class="text-xs text-slate-400"></p>
-        <label for="auth-help-email" class="block text-xs text-slate-300">Correo de tu cuenta</label>
-        <input id="auth-help-email" type="email" required autocomplete="email" placeholder="correo@ejemplo.com"
-          oninput="updateAuthHelpButton()" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white" />
-        <div class="flex gap-2">
-          <button type="button" onclick="hideAuthHelp()" class="btn-outline flex-1 rounded-xl px-3 py-2.5 text-sm">Volver</button>
-          <button id="auth-help-submit" type="submit" disabled class="btn-primary flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">Enviar enlace</button>
-        </div>
-      </form>
-    </div>
-  </div>
+  <!-- Modal Visor / Descarga de Código QR Oficial -->
 
   <div id="modal-qr-preview" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="w-full max-w-sm rounded-2xl glass-panel border border-white/15 p-5 space-y-4 text-center">
@@ -1029,6 +1014,36 @@
       </div>
       <div id="barcode-reader" class="overflow-hidden rounded-xl"></div>
       <p id="barcode-scan-status" class="text-xs text-slate-400" role="status" aria-live="polite">Apunta la cámara al código del producto.</p>
+    </div>
+  </div>
+
+  <!-- Modal Carga de inventario desde Excel -->
+  <div id="modal-inventory-import" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3" role="dialog" aria-modal="true" aria-labelledby="inventory-import-title">
+    <div class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl glass-panel border border-white/15 p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="inventory-import-title" class="font-display text-xl font-bold text-white">Revisa antes de cargar</h3>
+          <p id="inventory-import-file" class="text-xs text-slate-400"></p>
+        </div>
+        <button type="button" onclick="closeModal('modal-inventory-import')" class="p-1.5 rounded-lg text-slate-400 hover:bg-white/10" aria-label="Cerrar"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="inventory-import-stats" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+      <ul id="inventory-import-messages" class="hidden space-y-1 rounded-xl border border-white/10 bg-white/5 p-3 text-xs"></ul>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead><tr class="text-[11px] uppercase text-slate-400"><th class="py-1 pr-3">Acción</th><th class="py-1 pr-3">Insumo</th><th class="py-1 pr-3 text-right">Ingresa</th><th class="py-1 text-right">Filas Excel</th></tr></thead>
+          <tbody id="inventory-import-rows"></tbody>
+        </table>
+      </div>
+      <label class="flex items-start gap-2 text-[11px] text-slate-400">
+        <input id="inventory-import-force" type="checkbox" class="mt-0.5 accent-blue-500" />
+        <span>Cargar aunque este mismo contenido ya se haya subido hoy (úsalo solo si llegó otro pedido idéntico).</span>
+      </label>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <p id="inventory-import-progress" class="mr-auto text-xs text-slate-300" role="status"></p>
+        <button type="button" onclick="closeModal('modal-inventory-import')" class="btn-outline rounded-xl px-4 py-2.5 text-xs">Cancelar</button>
+        <button id="inventory-import-confirm" type="button" onclick="InventoryTools.applyImport()" class="btn-primary rounded-xl px-4 py-2.5 text-xs font-semibold">Confirmar carga</button>
+      </div>
     </div>
   </div>
 
@@ -1182,6 +1197,25 @@
         <button type="button" onclick="closeModal('modal-new-shed')" class="btn-outline px-4 py-2 rounded-xl text-xs">Cancelar</button>
         <button type="submit" class="btn-primary px-4 py-2 rounded-xl text-xs font-semibold">Generar QR</button>
       </div>
+    </form>
+  </div>
+
+  <div id="modal-flock-weighing" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="flock-weighing-heading">
+    <form id="flock-weighing-form" class="w-full max-w-md rounded-2xl bg-surface border border-white/10 p-5 space-y-3" novalidate>
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="flock-weighing-heading" class="font-display text-lg font-bold text-white">Registrar pesaje</h3>
+          <p id="flock-weighing-title" class="text-xs text-slate-400"></p>
+        </div>
+        <button type="button" onclick="closeModal('modal-flock-weighing')" class="text-slate-400 hover:text-white text-xl leading-none" aria-label="Cerrar">&times;</button>
+      </div>
+      <label class="block text-xs text-slate-300">Peso de cada ave (gramos o kg, separados por espacio)
+        <textarea id="flock-weighing-values" rows="5" required inputmode="decimal" placeholder="1850 1920 2010 1780 1895"
+          class="mt-1 w-full rounded-xl bg-obsidian border border-white/15 px-3 py-2 text-sm text-white"></textarea>
+      </label>
+      <p id="flock-weighing-summary" class="text-xs text-blue-200" aria-live="polite"></p>
+      <p id="flock-weighing-error" class="text-xs text-red-300" role="alert"></p>
+      <button id="flock-weighing-save" type="submit" class="btn-primary w-full rounded-xl py-2.5 text-sm font-semibold">Guardar pesaje</button>
     </form>
   </div>
 
@@ -1418,9 +1452,13 @@
     </form>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="vendor/supabase.js"></script>
   <script src="supabase-config.js"></script>
   <script src="pricing.js"></script>
+  <script src="farm-analytics.js"></script>
+  <script src="report-export.js"></script>
+  <script src="inventory-tools.js"></script>
   <script src="app.js"></script>
+  <script src="dashboard.js"></script>
 </body>
 </html>

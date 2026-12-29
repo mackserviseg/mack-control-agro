@@ -1,7 +1,23 @@
-const CACHE_NAME = 'mack-control-agro-shell-v23';
+const CACHE_NAME = 'mack-control-agro-shell-v25';
 const APP_SHELL = [
   './',
   './index.html',
+  './login.html',
+  './login.css',
+  './login.js',
+  './tailwind.css',
+  './dashboard.css',
+  './dashboard.js',
+  './farm-analytics.js',
+  './report-export.js',
+  './inventory-tools.js',
+  './vendor/supabase.js',
+  './vendor/lucide.min.js',
+  './vendor/qrcode.min.js',
+  './vendor/html5-qrcode.min.js',
+  './vendor/jspdf.umd.min.js',
+  './vendor/jspdf.autotable.min.js',
+  './vendor/exceljs.min.js',
   './accesibilidad.html',
   './acerca.html',
   './activar.html',
@@ -28,7 +44,7 @@ const APP_SHELL = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_SHELL))
+      .then(cache => cache.addAll(APP_SHELL.map(url => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });

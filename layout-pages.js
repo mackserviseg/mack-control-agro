@@ -44,7 +44,7 @@ window.MACK_SITE = {
             </ul>
           </nav>
           <div class="p-actions">
-            <a class="btn btn-outline btn-sm" href="index.html?login=1">Acceso Clientes</a>
+            <a class="btn btn-outline btn-sm" href="login.html">Acceso Clientes</a>
             <a class="btn btn-primary btn-sm" href="activar.html">Solicitar Activación</a>
           </div>
           <button class="p-menu-btn" id="p-menu-btn" type="button" aria-expanded="false" aria-controls="p-mobile-menu" aria-label="Abrir menú">
@@ -67,7 +67,7 @@ window.MACK_SITE = {
               <li><a href="inversionistas.html"${isCurrent("inversionistas.html")}>Inversionistas y aliados</a></li>
             </ul>
             <div class="p-mobile-actions">
-              <a class="btn btn-outline btn-block" href="index.html?login=1">Acceso Clientes</a>
+              <a class="btn btn-outline btn-block" href="login.html">Acceso Clientes</a>
               <a class="btn btn-primary btn-block" href="activar.html">Solicitar Activación</a>
             </div>
           </div>
@@ -126,7 +126,7 @@ window.MACK_SITE = {
                 <li><a href="index.html#como-funciona">Flujo Operativo</a></li>
                 <li><a href="index.html#planes">Planes y Tarifas</a></li>
                 <li><a href="activar.html">Solicitar Activación</a></li>
-                <li><a href="index.html?login=1">Acceso Clientes</a></li>
+                <li><a href="login.html">Acceso Clientes</a></li>
               </ul>
             </div>
             <div>
