@@ -1069,6 +1069,7 @@ function openUserAccessModal(userId) {
   document.getElementById('user-access-modal-title').textContent =
     `${user.name || ''} ${user.lastName || ''}`.trim() || user.email;
   document.getElementById('user-access-modal-email').textContent = user.email;
+  document.getElementById('user-access-recovery').onclick = () => sendMemberRecovery(user.email);
   document.getElementById('user-access-list').innerHTML = accesses.map(access => {
     const farm = db.farms.find(item => item.id === access.farmId);
     const canManage = isFarmAdmin(currentUser, access.farmId) && access.id !== currentUser.id;
@@ -1078,7 +1079,6 @@ function openUserAccessModal(userId) {
         <p class="text-xs text-blue-300">${escapeHtml(getRoleLabel(access.role, access.customRoleId))}</p>
       </div>
       ${canManage ? `<div class="mt-3 flex flex-wrap gap-2">
-        <button type="button" data-email="${escapeHtml(access.email)}" onclick="sendMemberRecovery(this.dataset.email)" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px]">Enviar recuperación</button>
         <button type="button" onclick="closeModal('modal-user-access'); editUserProfile('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-secondary rounded-lg px-2.5 py-1.5 text-[11px]">Modificar</button>
         <button type="button" onclick="closeModal('modal-user-access'); removeFarmMember('${escapeHtml(access.id)}', '${escapeHtml(access.farmId)}')" class="btn-outline rounded-lg px-2.5 py-1.5 text-[11px] text-red-300">Quitar acceso</button>
       </div>` : '<p class="mt-2 text-[11px] text-slate-500">Sin acciones disponibles para esta granja.</p>'}
